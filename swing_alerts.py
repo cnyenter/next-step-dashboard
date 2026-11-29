@@ -44,7 +44,7 @@ EOD_AFTER = (16, 10)           # ET: the daily wrap runs on the first run after 
 # ------------------------------------------------------------------------------------------- rules from app.py
 
 RULE_FUNCS = ["swing_pivots", "watch_state", "pick_targets", "_reject", "screen_setup"]
-OPTIONAL_FUNCS = ["_ma_levels"]      # helpers newer versions of app.py use; older ones simply do not have them
+OPTIONAL_FUNCS = ["_ma_levels", "_cap_targets"]      # helpers newer versions of app.py use; older ones simply do not have them
 RULE_NAMES = ["UNIVERSE_SECTORS", "UNIVERSE", "SCREEN_DEFAULTS", "WATCHLIST"]
 OPTIONAL_NAMES = ["SCREEN_RULES_V1"]  # SCREEN_DEFAULTS is built from it in newer versions of app.py
 

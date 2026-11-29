@@ -533,6 +533,26 @@ def _ma_levels(c, px, above):
                 out.append(round(v, 2))
     return out
 
+def _cap_targets(tg, px, atr, max_atr, is_long, l, h):
+    """Rule option cap_all_targets: T2 and T3 must be as reachable as T1, within max_atr ATRs of price. Targets
+    further out are dropped and the gap is refilled from the 60-day Fibonacci extensions inside the limit. T1 itself
+    is left to the existing T1 rule, so this never changes which setups qualify, only where they scale out."""
+    if not tg:
+        return tg
+    far = lambda x: abs(x - px) / atr > max_atr + 1e-9
+    keep = [tg[0]] + [x for x in tg[1:] if not far(x)]
+    if len(keep) < 3 and not far(keep[0]):
+        lo60, hi60 = float(l.tail(60).min()), float(h.tail(60).max())
+        rng = max(hi60 - lo60, px * 0.02)
+        if is_long:
+            fibs = sorted(set(round(lo60 + rng * m, 2) for m in (1.272, 1.618, 2.0)))
+            fibs = [x for x in fibs if x > keep[-1] and not far(x)]
+        else:
+            fibs = sorted(set(round(hi60 - rng * m, 2) for m in (1.272, 1.618, 2.0) if hi60 - rng * m > 0), reverse=True)
+            fibs = [x for x in fibs if x < keep[-1] and not far(x)]
+        keep = keep + pick_targets(fibs, atr, n=3 - len(keep), last=keep[-1])
+    return keep
+
 def _reject(why, reason):
     """Note which rule ruled a name out, when the caller asked, and return None exactly as before."""
     if why is not None:
@@ -590,6 +610,8 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
             if tg:
                 fibs = [x for x in fibs if x > tg[-1]]      # only past the last real level
             tg = tg + pick_targets(fibs, atr, n=3 - len(tg), last=tg[-1] if tg else None)
+        if P.get("cap_all_targets"):
+            tg = _cap_targets(tg, px, atr, P["max_atr"], True, l, h)
         if not tg:
             return _reject(why, 'No target beyond price')
         rr = (tg[0] - px) / risk
@@ -619,6 +641,8 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
             if tg:
                 fibs = [x for x in fibs if x < tg[-1]]      # only past the last real level
             tg = tg + pick_targets(fibs, atr, n=3 - len(tg), last=tg[-1] if tg else None)
+        if P.get("cap_all_targets"):
+            tg = _cap_targets(tg, px, atr, P["max_atr"], False, l, h)
         if not tg:
             return _reject(why, 'No target beyond price')
         rr = (px - tg[0]) / risk
@@ -659,7 +683,7 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 SHADOW_START = pd.Timestamp("2026-09-25")   # the first screener run: signals from this close onward are tracked
 # Streamlit's cache notices edits to the cached function but not to shadow_replay, which it calls. Raise this number
 # whenever shadow_replay starts recording something new, so a deploy shows it at once and not up to an hour later.
-SHADOW_CACHE_VERSION = 7
+SHADOW_CACHE_VERSION = 8
 SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the rest goes at the stop or the last target
 # The screener went long-only on this date, after the backtest showed its short setup losing in every year since 2022.
 # The live shadow book keeps the shorts raised before it as a record and tracks longs only from it. The backtest still
@@ -673,6 +697,7 @@ RULE_VARIANTS = {
     "Nearer targets (50 / 100 / 200MA)": dict(ma_targets=True),
     "Entry within 1 ATR of the close": dict(max_open_atr=1.0),
     "Combined (live from Nov 11): MA targets, T1 within 8 ATRs, entry within 1 ATR": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0),
+    "Combined + every target within 8 ATRs": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, cap_all_targets=True),
 }
 # The labelled backtest: the same replay run further back, ending the day before the live shadow book starts,
 # so the two never overlap. Each choice is the first close a setup may fire on.
@@ -3032,12 +3057,15 @@ elif page_selection == "Swing Book":
                 rs_ = [x_["r_mult"] for x_ in ent if x_.get("r_mult") is not None]
                 cl_ = [x_ for x_ in ent if x_["status"] == "Closed"]
                 t1d = sorted((x_["tg"][0] / x_["signal_px"] - 1.0) * 100.0 for x_ in lg if x_.get("tg"))
+                t2d = sorted((x_["tg"][1] / x_["signal_px"] - 1.0) * 100.0 for x_ in lg if len(x_.get("tg") or []) > 1)
+                t2far = sum(1 for x_ in lg if any((g_ / x_["signal_px"] - 1.0) * 100.0 > 25.0 for g_ in (x_.get("tg") or [])))
                 wid = sorted((x_["open_hi"] - x_["open_lo"]) / x_["signal_px"] * 100.0 for x_ in lg)
                 rows_c.append((vname, dict(sig=len(lg), ent=len(ent), skip=sum(1 for x_ in lg if x_["status"] == "Skipped"),
                                            win=(sum(1 for x_ in cl_ if x_["result"] > 0) / len(cl_) * 100.0 if cl_ else None),
                                            t1=(sum(1 for x_ in ent if x_["hits"] >= 1) / len(ent) * 100.0 if ent else None),
                                            avg=(sum(rs_) / len(rs_) if rs_ else None), net=sum(rs_),
-                                           t1d=(t1d[len(t1d) // 2] if t1d else None), wid=(wid[len(wid) // 2] if wid else None))))
+                                           t1d=(t1d[len(t1d) // 2] if t1d else None), wid=(wid[len(wid) // 2] if wid else None),
+                                           t2d=(t2d[len(t2d) // 2] if t2d else None), far=t2far)))
             prog.empty()
             def _rc(v, fmt, good=None):
                 if v is None:
@@ -3047,20 +3075,22 @@ elif page_selection == "Swing Book":
             body_c = ""
             for vname, m_ in rows_c:
                 if m_ is None:
-                    body_c += "<tr><td>" + vname + "</td><td colspan='8' style='color:" + MUTED + ";'>could not be built</td></tr>"
+                    body_c += "<tr><td>" + vname + "</td><td colspan='10' style='color:" + MUTED + ";'>could not be built</td></tr>"
                     continue
                 body_c += ("<tr><td style='font-weight:" + ("700" if vname.startswith("Combined") else "400") + ";'>" + vname + "</td>"
                            + _rc(m_["ent"], "{:d}") + _rc(m_["skip"], "{:d}") + _rc(m_["win"], "{:.0f}%") + _rc(m_["t1"], "{:.0f}%")
                            + _rc(m_["avg"], "{:+.2f}R", 0.0) + _rc(m_["net"], "{:+.1f}R", 0.0)
-                           + _rc(m_["t1d"], "{:.1f}%") + _rc(m_["wid"], "{:.1f}%") + "</tr>")
+                           + _rc(m_["t1d"], "{:.1f}%") + _rc(m_["t2d"], "{:.1f}%") + _rc(m_["far"], "{:d}")
+                           + _rc(m_["wid"], "{:.1f}%") + "</tr>")
             st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Rule set</th><th style='text-align:right;'>Entered</th>"
                         "<th style='text-align:right;'>Skipped</th><th style='text-align:right;'>Closed in profit</th>"
                         "<th style='text-align:right;'>Reached T1</th><th style='text-align:right;'>Avg R</th>"
                         "<th style='text-align:right;'>Net R</th><th style='text-align:right;'>Typical T1 away</th>"
+                        "<th style='text-align:right;'>Typical T2 away</th><th style='text-align:right;'>Setups with a target 25%+ away</th>"
                         "<th style='text-align:right;'>Typical entry range</th></tr>" + body_c + "</table>"
                         "<p style='color:" + MUTED + "; font-size:12.5px; margin:8px 2px 0 2px;'>Typical means the median setup. "
                         "<strong>T1 away</strong> is T1's distance above the signal close; <strong>entry range</strong> is the width "
-                        "of the valid open range as a share of price. Skipped setups opened outside their range. The same "
+                        "of the valid open range as a share of price. A target 25%+ away is the stale-high problem (any of T1 to T3). Skipped setups opened outside their range. The same "
                         "backtest caveats apply: today's universe, no costs, unlimited positions.</p>", unsafe_allow_html=True)
 
     st.markdown("<p style='color:" + MUTED + "; font-size:11px; text-align:center; margin-top:18px;'>"
