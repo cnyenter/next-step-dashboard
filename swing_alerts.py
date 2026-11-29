@@ -279,7 +279,9 @@ class Run:
         def line(t, w):
             p_ = now_px(t)
             where = "" if p_ is None else "now %s (%+.1f%% vs 21MA) · " % (px(p_), (p_ / w["ma21"] - 1.0) * 100.0)
-            return "`%-5s` %s21MA %s · %s, %+.1f%% %s%s" % (t, where, px(w["ma21"]), w["label"], w["wk"],
+            # the label comes from the last close; if price has since moved under the 21MA, say so
+            lab = "Under the 21MA now" if (p_ is not None and p_ < w["ma21"]) else w["label"]
+            return "`%-5s` %s21MA %s · %s, %+.1f%% %s%s" % (t, where, px(w["ma21"]), lab, w["wk"],
                                                        "over 5 days",
                                                                  "  · already in a trade" if t in held else "")
         if not watch and (self.now.hour, self.now.minute) < (16, 0):
@@ -482,9 +484,15 @@ class Run:
             except Exception:
                 continue
             new.append(res)
+        # a name already held is not taken a second time, so it is listed for information only and never queued
+        held_now = {x["t"] for x in self.state["trades"] if x["status"] != "closed"}
+        held_new = [r for r in new if r["t"] in held_now]
+        new = [r for r in new if r["t"] not in held_now]
         self.state["pending"] = [dict(t=r["t"], day=str(self.today), px=float(r["px"]), stop=float(r["stop"]),
                                       tg=[float(x) for x in r["tg"]], lo=float(r["open_lo"]), hi=float(r["open_hi"]),
                                       sec=r["sec"]) for r in new]
+        if held_new:
+            lines.append("Screener setups on names already held (not added again): " + ", ".join(r["t"] for r in held_new) + ".")
         if new:
             lines.append("**New Swing Screener setups at today's close.** Each is taken at tomorrow's open only if the "
                          "open is inside its valid range; you will get a FILLED or SKIPPED alert after the open:")
@@ -501,7 +509,7 @@ class Run:
                     continue
                 last = float(df["Close"].iloc[-1])
                 parts.append("%s%s %s, %+.1f%% from %s%s" % (tr["t"], " (screener)" if tr.get("source") == "screener" else "",
-                                               px(last), (last / tr["entry"] - 1) * 100.0, px(tr["entry"]),
+                                               px(last), round((last / tr["entry"] - 1) * 100.0, 1) + 0.0, px(tr["entry"]),
                                                ", T%d hit" % tr["hits"] if tr["hits"] else ""))
             lines.append("Open swing alert trades: " + "; ".join(parts) + ".")
         # how each watchlist name behaved today, so a quiet day still shows what was close
