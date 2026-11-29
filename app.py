@@ -683,7 +683,7 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 SHADOW_START = pd.Timestamp("2026-09-25")   # the first screener run: signals from this close onward are tracked
 # Streamlit's cache notices edits to the cached function but not to shadow_replay, which it calls. Raise this number
 # whenever shadow_replay starts recording something new, so a deploy shows it at once and not up to an hour later.
-SHADOW_CACHE_VERSION = 8
+SHADOW_CACHE_VERSION = 9
 SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the rest goes at the stop or the last target
 # The screener went long-only on this date, after the backtest showed its short setup losing in every year since 2022.
 # The live shadow book keeps the shorts raised before it as a record and tracks longs only from it. The backtest still
@@ -698,6 +698,9 @@ RULE_VARIANTS = {
     "Entry within 1 ATR of the close": dict(max_open_atr=1.0),
     "Combined (live from Nov 11): MA targets, T1 within 8 ATRs, entry within 1 ATR": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0),
     "Combined + every target within 8 ATRs": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, cap_all_targets=True),
+    "Combined + after T1, trail: daily close under the 21 EMA": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="ema21"),
+    "Combined + after T1, trail: under the 10-day low": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="swing10"),
+    "Combined + after T1, trail: 3 ATRs under the high": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="chandelier"),
 }
 # The labelled backtest: the same replay run further back, ending the day before the live shadow book starts,
 # so the two never overlap. Each choice is the first close a setup may fire on.
@@ -707,29 +710,54 @@ BACKTEST_STARTS = {
     "Since Jan 2025 (includes the spring 2025 selloff)": "2025-01-02",
 }
 
-def walk_trade(o, h, l, c, k, is_long, entry, stop, tg, plan=SHADOW_PLAN):
+def walk_trade(o, h, l, c, k, is_long, entry, stop, tg, plan=SHADOW_PLAN, trail=None):
     """Manage one trade bar by bar from its entry bar `k`, exactly as the swing rules say.
 
     The entry fills at the open of bar k, so that whole bar is after the fill. A bar that touches both
     the stop and a target counts as a stop, a level price gapped through fills at the open, the stop
     moves to breakeven once T1 prints, and shares come off at T1 and T2 per `plan` with the remainder
     going at the stop or at the last target. Returns the legs sold and whether the trade is finished.
+
+    `trail` (a backtest option) changes what happens after T1: the last target is no longer an exit, and the
+    remainder rides a trailing stop instead, never below breakeven:
+      "ema21"      out at the next open after a daily close under the 21 EMA (over it, for a short);
+      "swing10"    stop under the lowest low of the last 10 sessions (over the highest high), ratcheting only;
+      "chandelier" stop 3 ATRs under the highest high since entry (over the lowest low), ratcheting only.
     """
     n_t = len(tg)
+    n_sell = min(n_t, len(plan)) if trail else n_t        # with a trail, the last target is not an exit
     stop_now, hits, sold, legs = stop, 0, 0.0, []
+    cs = pd.Series(np.asarray(c, dtype=float))
+    ema = cs.ewm(span=21, adjust=False).mean().values if trail == "ema21" else None
+    if trail == "swing10":
+        lo10 = pd.Series(np.asarray(l, dtype=float)).rolling(10).min().values
+        hi10 = pd.Series(np.asarray(h, dtype=float)).rolling(10).max().values
+    if trail == "chandelier":
+        pc = cs.shift(1).values
+        hv_, lv_ = np.asarray(h, dtype=float), np.asarray(l, dtype=float)
+        tr = np.nanmax(np.vstack([hv_ - lv_, np.abs(hv_ - pc), np.abs(lv_ - pc)]), axis=0)
+        atr14 = pd.Series(tr).rolling(14).mean().values
+        ext = None
+    exit_next_open = False
     for j in range(k, len(c)):
         oj, hj, lj = float(o[j]), float(h[j]), float(l[j])
+        if exit_next_open:                                  # the 21 EMA trail: out at this open
+            legs.append((1.0 - sold, oj))
+            return dict(done=True, exit_idx=j, legs=legs, hits=hits, sold=1.0, last=float(c[j]),
+                        how="Trailed out after T%d" % hits)
         if (lj <= stop_now) if is_long else (hj >= stop_now):
             gapped = j > k and ((oj < stop_now) if is_long else (oj > stop_now))
             legs.append((1.0 - sold, oj if gapped else stop_now))
+            moved = trail and hits >= 1 and abs(stop_now - entry) > 1e-9
             return dict(done=True, exit_idx=j, legs=legs, hits=hits, sold=1.0, last=float(c[j]),
-                        how=("Stopped out" if hits == 0 else "Breakeven after T%d" % hits))
-        while hits < n_t and ((hj >= tg[hits]) if is_long else (lj <= tg[hits])):
+                        how=("Stopped out" if hits == 0 else ("Trailed out after T%d" % hits if moved
+                                                              else "Breakeven after T%d" % hits)))
+        while hits < n_sell and ((hj >= tg[hits]) if is_long else (lj <= tg[hits])):
             lvl = tg[hits]
             gapped = j > k and ((oj > lvl) if is_long else (oj < lvl))
             fill = oj if gapped else lvl
             hits += 1
-            if hits == n_t:
+            if hits == n_t and not trail:
                 legs.append((1.0 - sold, fill))
                 return dict(done=True, exit_idx=j, legs=legs, hits=hits, sold=1.0, last=float(c[j]),
                             how="All targets hit")
@@ -738,6 +766,19 @@ def walk_trade(o, h, l, c, k, is_long, entry, stop, tg, plan=SHADOW_PLAN):
             sold += share
             if hits == 1:
                 stop_now = entry
+        # end of the session: move the trailing stop for tomorrow (only once T1 has paid)
+        if trail and hits >= 1:
+            cj = float(c[j])
+            if trail == "ema21":
+                if (cj < ema[j]) if is_long else (cj > ema[j]):
+                    exit_next_open = True
+            elif trail == "swing10" and not np.isnan(lo10[j]):
+                lvl = float(lo10[j]) * 0.995 if is_long else float(hi10[j]) * 1.005
+                stop_now = max(stop_now, lvl) if is_long else min(stop_now, lvl)
+            elif trail == "chandelier" and not np.isnan(atr14[j]):
+                ext = (max(ext, hj) if ext is not None else hj) if is_long else (min(ext, lj) if ext is not None else lj)
+                lvl = ext - 3.0 * float(atr14[j]) if is_long else ext + 3.0 * float(atr14[j])
+                stop_now = max(stop_now, lvl) if is_long else min(stop_now, lvl)
     return dict(done=False, exit_idx=None, legs=legs, hits=hits, sold=sold, last=float(c[-1]),
                 how=("Open" if hits == 0 else "Open, T%d hit" % hits))
 
@@ -933,7 +974,7 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
                 beyond = (entry <= res["stop"]) if is_long else (entry >= res["stop"])
                 wi_r, wi_hits = None, None
                 if not beyond:
-                    wk_ = walk_trade(ov, hv, lv, cv, k, is_long, entry, res["stop"], res["tg"], plan)
+                    wk_ = walk_trade(ov, hv, lv, cv, k, is_long, entry, res["stop"], res["tg"], plan, trail=P_i.get("trail"))
                     res_pct = trade_result(entry, is_long, wk_["legs"], wk_["last"], 0.0 if wk_["done"] else 1.0 - wk_["sold"])
                     plan_risk = abs(res["px"] - res["stop"]) / res["px"] * 100.0
                     wi_r, wi_hits = (res_pct / plan_risk if plan_risk else None), wk_["hits"]
@@ -941,7 +982,7 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
                 trades.append(dict(rec, status="Skipped", entry=entry, entry_date=ix[k].date(), gap=gap,
                                    beyond_stop=beyond, what_if_r=wi_r, what_if_hits=wi_hits))
                 continue
-            wk = walk_trade(ov, hv, lv, cv, k, is_long, entry, res["stop"], res["tg"], plan)
+            wk = walk_trade(ov, hv, lv, cv, k, is_long, entry, res["stop"], res["tg"], plan, trail=P_i.get("trail"))
             risk_pct = abs(entry - res["stop"]) / entry * 100.0
             result = trade_result(entry, is_long, wk["legs"], wk["last"], 0.0 if wk["done"] else 1.0 - wk["sold"])
             end_idx = wk["exit_idx"] if wk["done"] else n - 1
@@ -3033,7 +3074,8 @@ elif page_selection == "Swing Book":
                     "<span style='font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; color:" + AMBER
                     + ";'>&nbsp;BACKTEST, longs only</span></div>", unsafe_allow_html=True)
         st.markdown("<p style='color:" + MUTED + "; font-size:14px; margin:-4px 0 10px 2px;'>The backtest above, rerun "
-                    "with each proposed change to how far T1 may be and how wide the entry range may be. Same period ("
+                    "with each proposed rule change: how far the targets may be, how wide the entry range may be, and how the runner "
+                    "exits after T1. Same period ("
                     + bt_label.split(" (")[0].lower() + "), same exits. Shorts are left out because the screener is long-only.</p>",
                     unsafe_allow_html=True)
         if st.button("Compare rule changes", key="bt_cmp"):
@@ -4445,6 +4487,15 @@ elif page_selection == "Swing Screener":
             _shares = {"50 / 25 / 25": (50, 25, 25), "All out at T1": (100, 0, 0),
                        "Thirds": (33, 33, 34), "50 / 50 at T2": (50, 50, 0)}[scale_plan]
             _plan = " / ".join(str(s) + "%" for s in _shares if s > 0)
+
+            def _tgt(v, r_):
+                """A target further than the T1 limit is the runner's, not a forecast: say so, with its price below."""
+                if not v:
+                    return "-"
+                if r_.get("atr") and abs(v - r_["px"]) / r_["atr"] > SCREEN_DEFAULTS["max_atr"]:
+                    return ("<span style='color:" + BLUE + ";'>runner</span><div style='font-size:10.5px;'>"
+                            + "{:,.2f}".format(v) + "</div>")
+                return "{:,.2f}".format(v)
             _vo = ("-" if r["held"] else "{:,.2f} to {:,.2f}".format(r["open_lo"], r["open_hi"]))
             _mark = ""
             if r.get("sector_held") and not r["held"]:
@@ -4461,8 +4512,8 @@ elif page_selection == "Swing Screener":
                      "<td style='text-align:right;color:" + MUTED + ";white-space:nowrap;'>" + _vo + "</td>"
                      "<td style='text-align:right;color:" + RED + ";'>" + "{:,.2f}".format(r["stop"]) + "</td>"
                      "<td style='text-align:right;color:" + GREEN + ";'>" + "{:,.2f}".format(t1) + "</td>"
-                     "<td style='text-align:right;color:" + MUTED + ";'>" + ("{:,.2f}".format(t2) if t2 else "-") + "</td>"
-                     "<td style='text-align:right;color:" + MUTED + ";'>" + ("{:,.2f}".format(t3) if t3 else "-") + "</td>"
+                     "<td style='text-align:right;color:" + MUTED + ";'>" + _tgt(t2, r) + "</td>"
+                     "<td style='text-align:right;color:" + MUTED + ";'>" + _tgt(t3, r) + "</td>"
                      "<td style='text-align:right;font-weight:700;color:" + AMBER + ";'>" + "{:.1f}".format(r["rr"]) + "</td>"
                      "<td style='text-align:right;'>" + sz + "</td>"
                      "<td style='text-align:right;color:" + MUTED + ";'>" + "{:.2f}%".format(rk_val) + "</td>"

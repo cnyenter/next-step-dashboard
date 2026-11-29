@@ -166,6 +166,19 @@ def px(v):
     return "{:.2f}".format(v)          # no thousands commas, as in the levels posts
 
 
+def tg_text(tg, ref, atr, R):
+    """Targets for a message. One further than the screener's T1 limit (in ATRs) is the runner's: the part of the
+    position that rides with the stop at breakeven, not a price forecast."""
+    lim = R["SCREEN_DEFAULTS"].get("max_atr", 8.0)
+    out = []
+    for x in tg:
+        if atr and abs(x - ref) / atr > lim:
+            out.append("runner (%s)" % px(x))
+        else:
+            out.append(px(x))
+    return " / ".join(out)
+
+
 def r_mult(entry, stop, legs):
     risk = entry - stop
     if risk <= 0:
@@ -399,7 +412,7 @@ class Run:
                              "Plan: sell 50%% at T1 and move the stop to breakeven, 25%% at T2, the rest at T3. "
                              "Today's close has to hold above the 21MA."
                              % (t, px(cl), end.strftime("%H:%M"), px(w["ma21"]), px(tr["stop"]), risk,
-                                " / ".join(px(x) for x in tr["targets"]), res["rr"]))
+                                tg_text(tr["targets"], cl, res.get("atr"), self.R), res["rr"]))
                     self._log("triggers.csv", dict(date=str(self.today), ticker=t, event="entry", ts=str(end),
                                                    price=round(cl, 2), ma21=w["ma21"], note=""))
 
@@ -438,7 +451,7 @@ class Run:
                      "Stop %s (%.1f%% risk) · Targets %s · R:R to T1 from this fill %.1f\n"
                      "Plan: sell 50%% at T1 and move the stop to breakeven, 25%% at T2, the rest at T3."
                      % (p["t"], px(o), pd.Timestamp(p["day"]).strftime("%a"), px(p["lo"]), px(p["hi"]), px(p["stop"]), risk,
-                        " / ".join(px(x) for x in p["tg"]), rr))
+                        tg_text(p["tg"], o, p.get("atr"), self.R), rr))
             self._log("triggers.csv", dict(date=str(self.today), ticker=p["t"], event="screener_filled", ts=str(ts0),
                                            price=round(o, 2), ma21="", note=""))
         self.state["pending"] = [p for p in self.state.get("pending", []) if p["day"] >= str(self.today)] + keep
@@ -490,7 +503,7 @@ class Run:
         new = [r for r in new if r["t"] not in held_now]
         self.state["pending"] = [dict(t=r["t"], day=str(self.today), px=float(r["px"]), stop=float(r["stop"]),
                                       tg=[float(x) for x in r["tg"]], lo=float(r["open_lo"]), hi=float(r["open_hi"]),
-                                      sec=r["sec"]) for r in new]
+                                      sec=r["sec"], atr=float(r.get("atr") or 0) or None) for r in new]
         if held_new:
             lines.append("Screener setups on names already held (not added again): " + ", ".join(r["t"] for r in held_new) + ".")
         if new:
