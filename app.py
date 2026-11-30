@@ -649,6 +649,22 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 
     if rr < P["min_rr"]:
         return _reject(why, 'Reward to risk below the minimum')
+    # entry-quality options (backtest only until chosen): each only ever removes setups
+    if P.get("rising_50"):
+        w_ = int(P["pullback_win"])
+        s50_then = s50.iloc[-11] if len(s50) > 11 else float("nan")
+        if pd.isna(s50_then) or ((float(s50.iloc[-1]) <= float(s50_then)) if want_long else (float(s50.iloc[-1]) >= float(s50_then))):
+            return _reject(why, '50MA not rising')
+        if (float(l.iloc[-w_:].min()) <= float(s50.iloc[-1])) if want_long else (float(h.iloc[-w_:].max()) >= float(s50.iloc[-1])):
+            return _reject(why, 'Pullback broke the 50MA')
+    if P.get("strong_close"):
+        hi_, lo_ = float(h.iloc[-1]), float(l.iloc[-1])
+        pos_ = (px - lo_) / (hi_ - lo_) if hi_ > lo_ else 0.5
+        if (pos_ < 0.5) if want_long else (pos_ > 0.5):
+            return _reject(why, 'Weak close on the signal day')
+    if P.get("rs_margin") and spx_3m is not None and rs is not None:
+        if ((rs - spx_3m) < P["rs_margin"]) if want_long else ((spx_3m - rs) < P["rs_margin"]):
+            return _reject(why, 'Relative strength not strong enough')
     atr_t1 = abs(tg[0] - px) / atr
     if atr_t1 > P["max_atr"]:
         return _reject(why, 'Target too far away')
@@ -683,13 +699,14 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 SHADOW_START = pd.Timestamp("2026-09-25")   # the first screener run: signals from this close onward are tracked
 # Streamlit's cache notices edits to the cached function but not to shadow_replay, which it calls. Raise this number
 # whenever shadow_replay starts recording something new, so a deploy shows it at once and not up to an hour later.
-SHADOW_CACHE_VERSION = 9
+SHADOW_CACHE_VERSION = 10
 SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the rest goes at the stop or the last target
 # The screener went long-only on this date, after the backtest showed its short setup losing in every year since 2022.
 # The live shadow book keeps the shorts raised before it as a record and tracks longs only from it. The backtest still
 # measures both sides, so the short rules stay in the code.
 SHORTS_OFF = pd.Timestamp("2026-10-27")
 # Rule changes the backtest compares (each is added on top of SCREEN_RULES_V1, the rules before Nov 11).
+RULE_GROUPS = {"Entry quality": "Live + ", "Targets, entry range and exits": None}
 RULE_VARIANTS = {
     "Rules before Nov 11": {},
     "T1 within 8 ATRs": dict(max_atr=8.0),
@@ -701,6 +718,13 @@ RULE_VARIANTS = {
     "Combined + after T1, trail: daily close under the 21 EMA": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="ema21"),
     "Combined + after T1, trail: under the 10-day low": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="swing10"),
     "Combined + after T1, trail: 3 ATRs under the high": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, trail="chandelier"),
+    # entry quality, each on top of the live rules
+    "Live + SPX not bearish (above its 21 EMA)": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, spx_filter="not_bear"),
+    "Live + SPX bullish (above its 8 EMA)": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, spx_filter="bull"),
+    "Live + SPX pulling back (below its 8 EMA)": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, spx_filter="dip"),
+    "Live + pullback held a rising 50MA": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, rising_50=True),
+    "Live + strong close on the signal day": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, strong_close=True),
+    "Live + relative strength 5+ pts over SPX": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, rs_margin=5.0),
 }
 # The labelled backtest: the same replay run further back, ending the day before the live shadow book starts,
 # so the two never overlap. Each choice is the first close a setup may fire on.
@@ -954,6 +978,10 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
                     continue                               # long-only from SHORTS_OFF
                 if ok[i] and t1_ok(i, want_long):
                     P_i = rules_before[1] if (rules_before is not None and ix[i] < rules_before[0]) else P
+                    spx_f = P_i.get("spx_filter")      # backtest option: only take longs in this SPX regime
+                    if spx_f and want_long and spx_regime_at(ix[i]) not in {"not_bear": ("bull", "lean"), "bull": ("bull",),
+                                                                             "dip": ("lean", "bear")}[spx_f]:
+                        continue
                     res = screen_setup(t, df.iloc[: i + 1], want_long, P_i, spx_3m_at(ix[i]))
                     if res is not None:
                         is_long = want_long
@@ -3078,19 +3106,25 @@ elif page_selection == "Swing Book":
                     "exits after T1. Same period ("
                     + bt_label.split(" (")[0].lower() + "), same exits. Shorts are left out because the screener is long-only.</p>",
                     unsafe_allow_html=True)
+        cmp_group = st.radio("Compare", list(RULE_GROUPS), horizontal=True, key="bt_cmp_group")
         if st.button("Compare rule changes", key="bt_cmp"):
             st.session_state["bt_cmp_for"] = bt_label
         cmp_for = st.session_state.get("bt_cmp_for")
+        _live_name = [v_ for v_ in RULE_VARIANTS if v_.startswith("Combined (live")][0]
+        if RULE_GROUPS[cmp_group]:            # entry quality: the live rules, then each filter on top of them
+            cmp_names = [_live_name] + [v_ for v_ in RULE_VARIANTS if v_.startswith(RULE_GROUPS[cmp_group])]
+        else:
+            cmp_names = [v_ for v_ in RULE_VARIANTS if not v_.startswith("Live + ")]
         if cmp_for in BACKTEST_STARTS:
             rows_c = []
             prog = st.progress(0.0, text="Replaying each rule set...")
-            for k_, vname in enumerate(RULE_VARIANTS):
+            for k_, vname in enumerate(cmp_names):
                 try:
                     vt = get_backtest_trades(BACKTEST_STARTS[cmp_for], _end_str, _today.isoformat(), _live,
                                              SHADOW_CACHE_VERSION, vname)
                 except Exception as e_:
                     vt = None
-                prog.progress((k_ + 1) / len(RULE_VARIANTS), text="Replayed: " + vname)
+                prog.progress((k_ + 1) / len(cmp_names), text="Replayed: " + vname)
                 if not vt:
                     rows_c.append((vname, None))
                     continue
