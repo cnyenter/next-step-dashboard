@@ -105,38 +105,38 @@
   }
  ],
  "day": {
-  "date": "2026-11-27",
+  "date": "2026-11-30",
   "watch": {
    "HD": {
-    "ma21": 340.77,
-    "wk": 7.0,
-    "label": "Extended",
+    "ma21": 342.71,
+    "wk": 7.6,
+    "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "WMT": {
-    "ma21": 126.2,
-    "wk": 3.6,
+   "TSLA": {
+    "ma21": 381.49,
+    "wk": 6.8,
     "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "DIS": {
-    "ma21": 118.02,
-    "wk": 2.6,
-    "label": "Extended",
+   "V": {
+    "ma21": 415.1,
+    "wk": 6.8,
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
    "MA": {
-    "ma21": 641.02,
-    "wk": 2.6,
+    "ma21": 643.38,
+    "wk": 6.5,
     "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
