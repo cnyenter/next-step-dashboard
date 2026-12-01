@@ -37,33 +37,6 @@
    "source": "screener"
   },
   {
-   "t": "NDAQ",
-   "entry": 105.47000122070312,
-   "entry_ts": "2026-11-19 09:29:00-05:00",
-   "entry_day": "2026-11-19",
-   "stop": 103.4401990890503,
-   "stop_now": 103.4401990890503,
-   "targets": [
-    111.45,
-    117.84,
-    125.98
-   ],
-   "hits": 0,
-   "sold": 1.0,
-   "legs": [
-    [
-     1.0,
-     103.4401990890503
-    ]
-   ],
-   "status": "closed",
-   "source": "screener",
-   "exit_ts": "2026-11-20 13:30:00-05:00",
-   "how": "Stopped out",
-   "r": -1.0,
-   "pct": -1.9245303007111247
-  },
-  {
    "t": "WMT",
    "entry": 125.13999938964844,
    "entry_ts": "2026-11-19 10:30:00-05:00",
@@ -105,39 +78,12 @@
   }
  ],
  "day": {
-  "date": "2026-11-30",
+  "date": "2026-12-01",
   "watch": {
-   "HD": {
-    "ma21": 342.71,
-    "wk": 7.6,
-    "label": "Above the 21MA",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
    "TSLA": {
-    "ma21": 381.49,
-    "wk": 6.8,
-    "label": "At the 21MA now",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
-   "V": {
-    "ma21": 415.1,
-    "wk": 6.8,
-    "label": "At the 21MA now",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
-   "MA": {
-    "ma21": 643.38,
-    "wk": 6.5,
-    "label": "At the 21MA now",
+    "ma21": 384.42,
+    "wk": 19.6,
+    "label": "Extended",
     "armed": false,
     "zone_sent": false,
     "entered": false,
