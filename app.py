@@ -1298,6 +1298,23 @@ def _daily_by_date(df):
         ix = ix.tz_localize(None)
     return pd.Series(c.values.astype(float), index=ix.normalize())
 
+def spx_tag_at(spx_closes, date):
+    """The tag the backtest found matters for the swing screener: was SPX pulling back (closed under its 8 EMA) or
+    strong (at or over it) at that close? spx_closes: SPX closes by plain date. None without enough history."""
+    c = spx_closes[spx_closes.index <= pd.Timestamp(date)]
+    if len(c) < 30:
+        return None
+    return "dip" if float(c.iloc[-1]) < float(c.ewm(span=8, adjust=False).mean().iloc[-1]) else "strong"
+
+def spx_chip(tag):
+    if tag is None:
+        return ""
+    col, txt = (GREEN, "SPX PULLING BACK") if tag == "dip" else (MUTED, "SPX STRONG")
+    return ("<span title='SPX against its 8 EMA at the signal close. In the backtest, setups taken while SPX was pulling "
+            "back averaged about +0.28R; those taken while it was strong, about +0.10R.' style='border:1px solid " + col
+            + "; color:" + col + "; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>"
+            + txt + "</span>")
+
 def implied_ranges(px_daily, vol_daily):
     """The implied range for each session, fixed before it opens: the previous session's close +/- one day of the
     previous session's volatility index (index / 100 / sqrt(252)). Returns a frame by session date with anchor, move,
@@ -4405,6 +4422,10 @@ elif page_selection == "Swing Screener":
     except Exception:
         pass
 
+    # SPX's regime at the close these setups were judged on, and at any earlier signal date (for the still-valid list)
+    _spx_c = _daily_by_date(sx) if sx is not None else pd.Series(dtype=float)
+    _spx_tag_now = spx_tag_at(_spx_c, asof) if (asof is not None and len(_spx_c)) else None
+
     pivots = swing_pivots
 
     def scan(t, df, want_long):
@@ -4536,6 +4557,7 @@ elif page_selection == "Swing Screener":
                 _mark += ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; "
                           "font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>"
                           + ("HOLD %d IN SECTOR" % r["sector_held"]) + "</span>")
+            _mark += spx_chip(_spx_tag_now)
             if r["held"]:
                 _mark = ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; "
                          "font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK @ "
@@ -4658,7 +4680,8 @@ elif page_selection == "Swing Screener":
             for r in valid_rows[:15]:
                 note, ncol = _entry_note(r)
                 rr_txt = "{:.1f}".format(r["rr_now"]) if (r["rr_now"] is not None and r["rr_now"] >= 0) else "-"   # past T1: nothing left to measure
-                rows_v += ("<tr><td style='font-weight:700;'>" + r["t"] + _held_chip(r["t"]) + "</td>"
+                rows_v += ("<tr><td style='font-weight:700;'>" + r["t"] + _held_chip(r["t"])
+                           + (spx_chip(spx_tag_at(_spx_c, r["fired"])) if len(_spx_c) else "") + "</td>"
                            "<td style='color:" + MUTED + ";'>" + r["sec"] + "</td>"
                            "<td style='color:" + MUTED + ";'>" + r["fired"].strftime("%a %b %d") + "</td>"
                            "<td style='text-align:right;'>" + "{:,.2f}".format(r["px"]) + "</td>"

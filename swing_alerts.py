@@ -166,6 +166,23 @@ def px(v):
     return "{:.2f}".format(v)          # no thousands commas, as in the levels posts
 
 
+def spx_tag(spx_df, upto):
+    """SPX against its 8 EMA at the last close on or before `upto`: "dip" (pulling back, under it) or "strong".
+    In the backtest, setups taken on a dip averaged about +0.28R and those taken while SPX was strong about +0.10R."""
+    if spx_df is None or not len(spx_df):
+        return None
+    c = spx_df["Close"].dropna()
+    c = c[c.index <= pd.Timestamp(upto)]
+    if len(c) < 30:
+        return None
+    return "dip" if float(c.iloc[-1]) < float(c.ewm(span=8, adjust=False).mean().iloc[-1]) else "strong"
+
+
+def tag_text(tag):
+    return {"dip": "🟩 SPX pulling back (the stronger group in the backtest)",
+            "strong": "⬜ SPX strong (the weaker group in the backtest)"}.get(tag, "")
+
+
 def tg_text(tg, ref, atr, R):
     """Targets for a message. One further than the screener's T1 limit (in ATRs) is the runner's: the part of the
     position that rides with the stop at breakeven, not a price forecast."""
@@ -340,7 +357,7 @@ class Run:
         tr.update(exit_ts=str(ts), how=how, r=r, pct=pct)
         icon = "✅" if (r or 0) > 0 else ("⚪" if abs(r or 0) < 0.05 else "🛑")
         self.say("%s **%s closed: %s.** %+.2f%% (%+.2fR) from %s." % (icon, tr["t"], how, pct, r or 0.0, px(tr["entry"])))
-        self._log("trades.csv", dict(ticker=tr["t"], source=tr.get("source", "watchlist"), entry_ts=tr["entry_ts"], entry=round(tr["entry"], 2),
+        self._log("trades.csv", dict(ticker=tr["t"], source=tr.get("source", "watchlist"), spx=tr.get("spx", ""), entry_ts=tr["entry_ts"], entry=round(tr["entry"], 2),
                                      stop=round(tr["stop"], 2), t1=tr["targets"][0] if tr["targets"] else "",
                                      exit_ts=str(ts), how=how, hits=tr["hits"], pct=round(pct, 2),
                                      r=round(r, 2) if r is not None else ""))
@@ -404,15 +421,17 @@ class Run:
                     w["entered"] = True
                     tr = dict(t=t, entry=cl, entry_ts=str(ts), entry_day=str(self.today), stop=float(res["stop"]),
                               stop_now=float(res["stop"]), targets=[float(x) for x in res["tg"]], hits=0, sold=0.0,
-                              legs=[], status="open_intraday", ma21=w["ma21"])
+                              legs=[], status="open_intraday", ma21=w["ma21"],
+                              spx=spx_tag(spx, self.today - timedelta(days=1)))
                     self.state["trades"].append(tr)
                     risk = (cl - tr["stop"]) / cl * 100.0
                     self.say("🟢 **ENTRY %s long at %s** (hourly close %s ET, back above the 21MA %s)\n"
                              "Stop %s (%.1f%% risk) · Targets %s · R:R to T1 %.1f\n"
                              "Plan: sell 50%% at T1 and move the stop to breakeven, 25%% at T2, the rest at T3. "
-                             "Today's close has to hold above the 21MA."
+                             "Today's close has to hold above the 21MA.%s"
                              % (t, px(cl), end.strftime("%H:%M"), px(w["ma21"]), px(tr["stop"]), risk,
-                                tg_text(tr["targets"], cl, res.get("atr"), self.R), res["rr"]))
+                                tg_text(tr["targets"], cl, res.get("atr"), self.R), res["rr"],
+                                ("\n" + tag_text(tr["spx"])) if tr.get("spx") else ""))
                     self._log("triggers.csv", dict(date=str(self.today), ticker=t, event="entry", ts=str(end),
                                                    price=round(cl, 2), ma21=w["ma21"], note=""))
 
@@ -443,15 +462,15 @@ class Run:
             ts0 = hd.index[0]
             tr = dict(t=p["t"], entry=o, entry_ts=str(ts0 - pd.Timedelta(minutes=1)), entry_day=str(self.today),
                       stop=p["stop"], stop_now=p["stop"], targets=p["tg"], hits=0, sold=0.0, legs=[],
-                      status="open", source="screener")
+                      status="open", source="screener", spx=p.get("spx"))
             self.state["trades"].append(tr)
             risk = (o - p["stop"]) / o * 100.0
             rr = (p["tg"][0] - o) / (o - p["stop"]) if o > p["stop"] else 0.0
             self.say("🟢 **FILLED %s long at the open, %s** (Swing Screener setup from %s's close; valid range %s to %s)\n"
                      "Stop %s (%.1f%% risk) · Targets %s · R:R to T1 from this fill %.1f\n"
-                     "Plan: sell 50%% at T1 and move the stop to breakeven, 25%% at T2, the rest at T3."
+                     "Plan: sell 50%% at T1 and move the stop to breakeven, 25%% at T2, the rest at T3.%s"
                      % (p["t"], px(o), pd.Timestamp(p["day"]).strftime("%a"), px(p["lo"]), px(p["hi"]), px(p["stop"]), risk,
-                        tg_text(p["tg"], o, p.get("atr"), self.R), rr))
+                        tg_text(p["tg"], o, p.get("atr"), self.R), rr, ("\n" + tag_text(p.get("spx"))) if p.get("spx") else ""))
             self._log("triggers.csv", dict(date=str(self.today), ticker=p["t"], event="screener_filled", ts=str(ts0),
                                            price=round(o, 2), ma21="", note=""))
         self.state["pending"] = [p for p in self.state.get("pending", []) if p["day"] >= str(self.today)] + keep
@@ -499,16 +518,18 @@ class Run:
             new.append(res)
         # a name already held is not taken a second time, so it is listed for information only and never queued
         held_now = {x["t"] for x in self.state["trades"] if x["status"] != "closed"}
+        tag_now = spx_tag(spx, self.today)
         held_new = [r for r in new if r["t"] in held_now]
         new = [r for r in new if r["t"] not in held_now]
         self.state["pending"] = [dict(t=r["t"], day=str(self.today), px=float(r["px"]), stop=float(r["stop"]),
                                       tg=[float(x) for x in r["tg"]], lo=float(r["open_lo"]), hi=float(r["open_hi"]),
-                                      sec=r["sec"], atr=float(r.get("atr") or 0) or None) for r in new]
+                                      sec=r["sec"], atr=float(r.get("atr") or 0) or None, spx=tag_now) for r in new]
         if held_new:
             lines.append("Screener setups on names already held (not added again): " + ", ".join(r["t"] for r in held_new) + ".")
         if new:
             lines.append("**New Swing Screener setups at today's close.** Each is taken at tomorrow's open only if the "
-                         "open is inside its valid range; you will get a FILLED or SKIPPED alert after the open:")
+                         "open is inside its valid range; you will get a FILLED or SKIPPED alert after the open."
+                         + (" " + tag_text(tag_now) + "." if tag_now else ""))
             for r in sorted(new, key=lambda x: -x["rr"]):
                 lines.append("`%-5s` close %s · valid open %s to %s · stop %s · T1 %s · R:R %.1f · %s"
                              % (r["t"], px(r["px"]), px(r["open_lo"]), px(r["open_hi"]), px(r["stop"]),
