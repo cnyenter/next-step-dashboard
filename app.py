@@ -1298,6 +1298,63 @@ def _daily_by_date(df):
         ix = ix.tz_localize(None)
     return pd.Series(c.values.astype(float), index=ix.normalize())
 
+# Sector and industry groups for the rotation panel, plus size groups (small and mid caps, equal weight)
+ROTATION_GROUPS = [
+    ("Sector", "XLK", "Technology"), ("Sector", "XLF", "Financials"), ("Sector", "XLE", "Energy"),
+    ("Sector", "XLV", "Health Care"), ("Sector", "XLY", "Consumer Discretionary"), ("Sector", "XLP", "Consumer Staples"),
+    ("Sector", "XLI", "Industrials"), ("Sector", "XLB", "Materials"), ("Sector", "XLRE", "Real Estate"),
+    ("Sector", "XLU", "Utilities"), ("Sector", "XLC", "Communication Services"),
+    ("Industry", "SMH", "Semiconductors"), ("Industry", "IGV", "Software"), ("Industry", "CIBR", "Cybersecurity"),
+    ("Industry", "XBI", "Biotech"), ("Industry", "XPH", "Pharma"), ("Industry", "IHI", "Medical Devices"),
+    ("Industry", "KBE", "Banks"), ("Industry", "KRE", "Regional Banks"), ("Industry", "ITB", "Homebuilders"),
+    ("Industry", "XRT", "Retail"), ("Industry", "XOP", "Oil & Gas Producers"), ("Industry", "OIH", "Oil Services"),
+    ("Industry", "ITA", "Aerospace & Defense"), ("Industry", "IYT", "Transports"), ("Industry", "JETS", "Airlines"),
+    ("Industry", "GDX", "Gold Miners"), ("Industry", "XME", "Metals & Mining"), ("Industry", "TAN", "Solar"),
+    ("Size", "IWM", "Small Caps (Russell 2000)"), ("Size", "MDY", "Mid Caps (S&P 400)"), ("Size", "RSP", "Equal-Weight S&P 500"),
+]
+# The group each screener sector belongs to, for the "leading group" tag on a setup
+SECTOR_GROUP_ETF = {
+    "Software": "IGV", "Semiconductors": "SMH", "Staples": "XLP", "Internet & Media": "XLC", "Capital Markets": "XLF",
+    "Industrials": "XLI", "Utilities": "XLU", "Retail": "XRT", "Tech Hardware": "XLK", "Oil & Gas": "XOP",
+    "Restaurants & Travel": "XLY", "REITs": "XLRE", "Banks": "KBE", "Materials": "XLB", "Medical Devices": "IHI",
+    "Transports": "IYT", "Pharma": "XPH", "Healthcare Services": "XLV", "Autos & Housing": "ITB", "Biotech": "XBI",
+    "Chemicals": "XLB", "Payments": "XLF", "Midstream": "XLE", "Aerospace & Defense": "ITA", "Refiners": "XLE",
+    "Telecom": "XLC", "Oil Services": "OIH", "Waste": "XLI", "Consumer Discretionary": "XLY",
+}
+
+def rotation_table(closes, bench="SPY", asof=None):
+    """Each group's strength against the S&P 500 (SPY): its 1-month (21 sessions) and 3-month (63 sessions) return
+    minus SPY's, and where that puts it:
+      Leading      ahead over both;          Weakening  ahead over 3 months, behind over the last month;
+      Rotating in  behind over 3 months, ahead over the last month (money moving in);  Lagging  behind over both.
+    closes: {ticker: Series of daily closes}. Returns a list of dicts, strongest month first."""
+    b = closes.get(bench)
+    if b is None:
+        return []
+    if asof is not None:
+        b = b[b.index <= pd.Timestamp(asof)]
+    if len(b) < 64:
+        return []
+    def ret(c_, n_):
+        return (float(c_.iloc[-1]) / float(c_.iloc[-1 - n_]) - 1.0) * 100.0
+    b1, b3 = ret(b, 21), ret(b, 63)
+    out = []
+    for grp, etf, name in ROTATION_GROUPS:
+        c = closes.get(etf)
+        if c is None:
+            continue
+        if asof is not None:
+            c = c[c.index <= pd.Timestamp(asof)]
+        if len(c) < 64:
+            continue
+        r1, r3 = ret(c, 21) - b1, ret(c, 63) - b3
+        status = ("Leading" if r1 > 0 else "Weakening") if r3 > 0 else ("Rotating in" if r1 > 0 else "Lagging")
+        s50 = float(c.tail(50).mean())
+        out.append(dict(group=grp, etf=etf, name=name, r1=r1, r3=r3, status=status, above50=float(c.iloc[-1]) > s50))
+    return sorted(out, key=lambda x: -x["r1"])
+
+STATUS_COL = {"Leading": GREEN, "Rotating in": BLUE, "Weakening": AMBER, "Lagging": RED}
+
 def spx_tag_at(spx_closes, date):
     """The tag the backtest found matters for the swing screener: was SPX pulling back (closed under its 8 EMA) or
     strong (at or over it) at that close? spx_closes: SPX closes by plain date. None without enough history."""
@@ -4472,6 +4529,29 @@ elif page_selection == "Swing Screener":
         alloc += size if not r["held"] else 0.0
         chosen.append(r)
 
+    # ---- sector and industry rotation (computed here so today's setups can carry their group's status) ----
+    @st.cache_data(ttl=3600)
+    def get_rotation_closes(tickers, start_str):
+        d_ = fetch_many_ohlc(list(tickers), start_str, adjusted=True)
+        return {t_: _daily_by_date(df_) for t_, df_ in d_.items()}
+    try:
+        _rot_c = get_rotation_closes(tuple(["SPY"] + [g_[1] for g_ in ROTATION_GROUPS]),
+                                     (pd.Timestamp.now() - pd.Timedelta(days=200)).strftime("%Y-%m-%d"))
+        rot = rotation_table(_rot_c, "SPY", asof)
+    except Exception:
+        rot = []
+    _rot_by = {x_["etf"]: x_ for x_ in rot}
+
+    def group_chip(sec):
+        g_ = _rot_by.get(SECTOR_GROUP_ETF.get(sec, ""))
+        if not g_ or g_["status"] not in ("Leading", "Rotating in"):
+            return ""
+        col = STATUS_COL[g_["status"]]
+        return ("<span title='" + g_["name"] + " (" + g_["etf"] + ") against SPY: " + "{:+.1f}".format(g_["r1"]) + " pts over 1 month, "
+                + "{:+.1f}".format(g_["r3"]) + " over 3 months.' style='border:1px solid " + col + "; color:" + col
+                + "; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>"
+                + ("LEADING GROUP" if g_["status"] == "Leading" else "GROUP ROTATING IN") + "</span>")
+
     st.caption(("Data through the close of %s. " % asof.strftime("%a %b %d")) if asof else ""
                + ("The current session is excluded until it settles, so this list will not change during the day. "
                   if session_live else "")
@@ -4483,7 +4563,7 @@ elif page_selection == "Swing Screener":
     # then, and every setup is walked forward from the next session. A setup stays valid until its stop or T1 is
     # touched, however long ago it fired.
     prior, valid_rows, resolved_rows, today_set, start_d = {}, [], [], {r["t"] for r in chosen}, None
-    if int(lookback_sessions) > 1 and data:
+    if operator and int(lookback_sessions) > 1 and data:     # the replay is only shown to the operator
         ref_df = max(data.values(), key=len)
         last_d = ref_df.index[-1].date()
         start_d = ref_df.index[-min(int(lookback_sessions), len(ref_df))].date()
@@ -4557,7 +4637,7 @@ elif page_selection == "Swing Screener":
                 _mark += ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; "
                           "font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>"
                           + ("HOLD %d IN SECTOR" % r["sector_held"]) + "</span>")
-            _mark += spx_chip(_spx_tag_now)
+            _mark += spx_chip(_spx_tag_now) + group_chip(r["sec"])
             if r["held"]:
                 _mark = ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; "
                          "font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK @ "
@@ -4632,8 +4712,34 @@ elif page_selection == "Swing Screener":
                     "The stop moves to breakeven as soon as T1 fills, which matters more to the result than the "
                     "ratio does.</span></div>", unsafe_allow_html=True)
 
-    # ---- Still valid, and what happened since ----
-    if int(lookback_sessions) > 1:
+    # ---- Sector rotation panel ----
+    if rot:
+        def _names(st_):
+            return ", ".join(x_["name"] + " (" + x_["etf"] + ")" for x_ in rot if x_["status"] == st_) or "none"
+        st.markdown("<div class='ns-section' style='margin-top:22px;'>🔄 Where The Strength Is</div>", unsafe_allow_html=True)
+        st.markdown("<div class='ns-panel' style='font-size:14px;color:#cdd8e4;line-height:1.7;'>"
+                    "<strong style='color:" + GREEN + ";'>Leading</strong> (ahead of the S&P 500 over 1 and 3 months): " + _names("Leading")
+                    + "<br><strong style='color:" + BLUE + ";'>Rotating in</strong> (behind over 3 months, ahead over the last month): "
+                    + _names("Rotating in") + "</div>", unsafe_allow_html=True)
+        with st.expander("All %d groups, strongest last month first" % len(rot)):
+            rr_ = ""
+            for x_ in rot:
+                col = STATUS_COL[x_["status"]]
+                rr_ += ("<tr><td>" + x_["name"] + " <span style='color:" + MUTED + ";'>" + x_["etf"] + "</span></td>"
+                        "<td style='color:" + MUTED + ";'>" + x_["group"] + "</td>"
+                        "<td style='color:" + col + ";font-weight:600;'>" + x_["status"] + "</td>"
+                        "<td style='text-align:right;color:" + (GREEN if x_["r1"] >= 0 else RED) + ";'>" + "{:+.1f}".format(x_["r1"]) + "</td>"
+                        "<td style='text-align:right;color:" + (GREEN if x_["r3"] >= 0 else RED) + ";'>" + "{:+.1f}".format(x_["r3"]) + "</td>"
+                        "<td style='text-align:center;'>" + ("✓" if x_["above50"] else "<span style='color:" + MUTED + ";'>✗</span>") + "</td></tr>")
+            st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Group</th><th style='text-align:left;'>Type</th>"
+                        "<th style='text-align:left;'>Status</th><th style='text-align:right;'>1 month vs SPY (pts)</th>"
+                        "<th style='text-align:right;'>3 months vs SPY (pts)</th><th>Above its 50MA</th></tr>" + rr_ + "</table>"
+                        "<p style='color:" + MUTED + ";font-size:12.5px;margin:6px 2px 0 2px;'>Each group's return minus the S&P 500's "
+                        "(SPY) over the last 21 and 63 sessions, at the same close as the setups above. A setup in a leading group, "
+                        "or one rotating in, is tagged on the list above.</p>", unsafe_allow_html=True)
+
+    # ---- Still valid, and what happened since (operator only: none of these are enterable at today's open) ----
+    if operator and int(lookback_sessions) > 1:
         st.markdown("<div class='ns-section' style='margin-top:22px;'>🗓️ Still Valid, And What Happened Since</div>",
                     unsafe_allow_html=True)
         st.markdown("<p style='color:" + MUTED + "; font-size:14px; margin:-4px 0 12px 2px;'>"
