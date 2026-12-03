@@ -1089,6 +1089,8 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
             if busy_in is not None and busy_in <= i and (busy_out is None or busy_out > i):
                 continue                                   # still in the last trade on this name
             res, is_long = None, None
+            # the rule set for this close; set before the checks so an 8 EMA-only signal never reads another day's
+            P_i = rules_before[1] if (rules_before is not None and ix[i] < rules_before[0]) else P
             for want_long, ok in ((True, long_ok), (False, short_ok)):
                 if not want_long and no_short is not None and ix[i] >= no_short:
                     continue                               # long-only from SHORTS_OFF
@@ -1617,6 +1619,13 @@ def plan_status(plan, bars, now_px):
                 r["entry"] = r["pts"] = r["t1_hit"] = None
     return out
 
+def reader_switch(is_operator):
+    """With the right passcode, a sidebar switch to see the page exactly as readers do, without clearing the passcode."""
+    if not is_operator:
+        return False
+    return not st.sidebar.toggle("View as a reader", key="as_reader",
+                                 help="Hides everything operator-only so you see what readers see. Switch off to come back.")
+
 # ==========================================
 # 2. SIDEBAR NAVIGATION ROUTER
 # ==========================================
@@ -1662,7 +1671,7 @@ if page_selection == "Live Cockpit":
         _code = st.secrets.get("SCREENER_PASSCODE", None)
     except Exception:
         _code = None
-    operator = bool(_code) and (st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code)
+    operator = reader_switch(bool(_code) and (st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code))
 
     # The session these numbers are for: today on a weekday; ES after 6 PM ET belongs to the next day's session.
     _now_et = pd.Timestamp.now(tz="US/Eastern")
@@ -2553,7 +2562,7 @@ elif page_selection == "Swing Book":
         _code = None
     operator = False
     if _code:
-        operator = (st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code)
+        operator = reader_switch(st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code)
 
     SCALE_PLAN = (50, 25, 25)     # share sold at T1, T2, T3; used for the "enter this in the sheet" lines
 
@@ -3403,7 +3412,7 @@ elif page_selection == "Weekly Recap":
         _code = st.secrets.get("SCREENER_PASSCODE", None)
     except Exception:
         _code = None
-    operator = bool(_code) and (st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code)
+    operator = reader_switch(bool(_code) and (st.sidebar.text_input("Operator passcode", type="password", key="scr_pass") == _code))
     _title_ph = st.empty()   # product name is appended once the selection is known
 
     # Sector ETFs and the movers watchlist are fixed, so this page needs no weekly upkeep.
@@ -4506,7 +4515,7 @@ elif page_selection == "Swing Screener":
         _code = None
     if _code:
         _entered = st.sidebar.text_input("Operator passcode", type="password", key="scr_pass")
-        operator = (_entered == _code)
+        operator = reader_switch(_entered == _code)
     else:
         operator = False
         st.sidebar.caption("Screener controls are locked. Add SCREENER_PASSCODE to the app secrets to unlock them.")
