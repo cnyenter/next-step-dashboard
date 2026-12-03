@@ -4541,10 +4541,16 @@ elif page_selection == "Swing Screener":
     except Exception:
         rot = []
     _rot_by = {x_["etf"]: x_ for x_ in rot}
+    # When the S&P 500 itself is weak (heavy megacaps falling), most groups can be "ahead" of it, so only the best few
+    # count: the six strongest leaders (1 and 3 months combined) that are also above their own 50MA, and the four
+    # groups rotating in fastest over the last month.
+    top_lead = [x_ for x_ in sorted(rot, key=lambda x_: -(x_["r1"] + x_["r3"])) if x_["status"] == "Leading" and x_["above50"]][:6]
+    top_rot = [x_ for x_ in rot if x_["status"] == "Rotating in"][:4]
+    _top_etfs = {x_["etf"] for x_ in top_lead + top_rot}
 
     def group_chip(sec):
         g_ = _rot_by.get(SECTOR_GROUP_ETF.get(sec, ""))
-        if not g_ or g_["status"] not in ("Leading", "Rotating in"):
+        if not g_ or g_["etf"] not in _top_etfs:
             return ""
         col = STATUS_COL[g_["status"]]
         return ("<span title='" + g_["name"] + " (" + g_["etf"] + ") against SPY: " + "{:+.1f}".format(g_["r1"]) + " pts over 1 month, "
@@ -4714,13 +4720,21 @@ elif page_selection == "Swing Screener":
 
     # ---- Sector rotation panel ----
     if rot:
-        def _names(st_):
-            return ", ".join(x_["name"] + " (" + x_["etf"] + ")" for x_ in rot if x_["status"] == st_) or "none"
+        def _names(lst_):
+            return ", ".join(x_["name"] + " (" + x_["etf"] + ") <span style='color:" + MUTED + ";'>"
+                             + "{:+.1f}".format(x_["r1"]) + " / " + "{:+.1f}".format(x_["r3"]) + "</span>" for x_ in lst_) or "none"
+        n_ahead = sum(1 for x_ in rot if x_["r1"] > 0 and x_["r3"] > 0)
         st.markdown("<div class='ns-section' style='margin-top:22px;'>🔄 Where The Strength Is</div>", unsafe_allow_html=True)
         st.markdown("<div class='ns-panel' style='font-size:14px;color:#cdd8e4;line-height:1.7;'>"
-                    "<strong style='color:" + GREEN + ";'>Leading</strong> (ahead of the S&P 500 over 1 and 3 months): " + _names("Leading")
-                    + "<br><strong style='color:" + BLUE + ";'>Rotating in</strong> (behind over 3 months, ahead over the last month): "
-                    + _names("Rotating in") + "</div>", unsafe_allow_html=True)
+                    "<strong style='color:" + GREEN + ";'>Strongest groups</strong> (ahead of the S&P 500 over 1 and 3 months, and "
+                    "above their own 50MA): " + _names(top_lead)
+                    + "<br><strong style='color:" + BLUE + ";'>Rotating in fastest</strong> (behind over 3 months, ahead over the last month): "
+                    + _names(top_rot)
+                    + "<br><span style='color:" + MUTED + ";font-size:12.5px;'>Points vs SPY over 1 month / 3 months. "
+                    + ("%d of %d groups are ahead of SPY on both, which usually means SPY's biggest names are the weak ones, so only "
+                       "the strongest few are listed." % (n_ahead, len(rot)) if n_ahead > len(rot) / 2 else
+                       "%d of %d groups are ahead of SPY on both." % (n_ahead, len(rot)))
+                    + "</span></div>", unsafe_allow_html=True)
         with st.expander("All %d groups, strongest last month first" % len(rot)):
             rr_ = ""
             for x_ in rot:
