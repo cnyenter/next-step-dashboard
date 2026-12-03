@@ -46,7 +46,10 @@ EOD_AFTER = (16, 10)           # ET: the daily wrap runs on the first run after 
 RULE_FUNCS = ["swing_pivots", "watch_state", "pick_targets", "_reject", "screen_setup"]
 OPTIONAL_FUNCS = ["_ma_levels", "_cap_targets"]      # helpers newer versions of app.py use; older ones simply do not have them
 RULE_NAMES = ["UNIVERSE_SECTORS", "UNIVERSE", "SCREEN_DEFAULTS", "WATCHLIST"]
-OPTIONAL_NAMES = ["SCREEN_RULES_V1"]  # SCREEN_DEFAULTS is built from it in newer versions of app.py
+# names newer versions of app.py define (SCREEN_DEFAULTS is built from the earlier rule sets; the wide universe and
+# the group test need the extra names and the group lists). Older versions simply do not have them.
+OPTIONAL_NAMES = ["EXTRA_SECTOR_NAMES", "EXTRA_SECTORS", "ROTATION_GROUPS", "SECTOR_GROUP_ETF",
+                  "SCREEN_RULES_V1", "SCREEN_RULES_V2"]
 
 
 def load_rules(app_path):
@@ -475,6 +478,32 @@ class Run:
                                            price=round(o, 2), ma21="", note=""))
         self.state["pending"] = [p for p in self.state.get("pending", []) if p["day"] >= str(self.today)] + keep
 
+    def scan_list(self):
+        """The screener's universe: the large caps, plus the mid and small caps when the live rules use them."""
+        names = list(self.R["UNIVERSE"])
+        if self.R["SCREEN_DEFAULTS"].get("universe") == "wide":
+            names += sorted(self.R.get("EXTRA_SECTORS", {}))
+        return names
+
+    def strong_groups(self, daily):
+        """Group ETFs that beat SPY over the last 21 sessions and closed above their own 50MA (as the screener page
+        and the backtest test it). None when the live rules do not use the group test or the data is missing."""
+        if not self.R["SCREEN_DEFAULTS"].get("group_filter"):
+            return None
+        spy = daily.get("SPY")
+        if spy is None or len(spy) < 60:
+            return None
+        sc = spy["Close"].dropna()
+        out = set()
+        for g in self.R.get("ROTATION_GROUPS", []):
+            df = daily.get(g[1])
+            if df is None or len(df) < 60:
+                continue
+            c = df["Close"].dropna()
+            if c.iloc[-1] / c.iloc[-22] > sc.iloc[-1] / sc.iloc[-22] and c.iloc[-1] > c.tail(50).mean():
+                out.add(g[1])
+        return out
+
     # ---- after the close
     def end_of_day(self, daily, spx):
         if self.state.get("eod_done") == str(self.today):
@@ -505,7 +534,9 @@ class Run:
         s_now = spx_3m(spx) if spx is not None else None
         s_prev = spx_3m(spx.iloc[:-1]) if spx is not None and len(spx) > 1 else None
         new = []
-        for t in self.R["UNIVERSE"]:
+        strong = self.strong_groups(daily)
+        extra = self.R.get("EXTRA_SECTORS", {})
+        for t in self.scan_list():
             df = daily.get(t)
             if df is None or len(df) < 170 or df.index[-1].date() != self.today:
                 continue
@@ -515,6 +546,10 @@ class Run:
                     continue
             except Exception:
                 continue
+            if res["sec"] == "Other" and t in extra:
+                res = dict(res, sec=extra[t])
+            if strong is not None and self.R.get("SECTOR_GROUP_ETF", {}).get(res["sec"]) not in strong:
+                continue                     # live rule from Dec 3, 2026: only setups in a strong group
             new.append(res)
         # a name already held is not taken a second time, so it is listed for information only and never queued
         held_now = {x["t"] for x in self.state["trades"] if x["status"] != "closed"}
@@ -576,7 +611,7 @@ class Run:
         need = set(self.R["WATCHLIST"]) | trades_t
         eod = (self.now.hour, self.now.minute) >= EOD_AFTER and self.state.get("eod_done") != str(self.today)
         if eod:
-            need |= set(self.R["UNIVERSE"])
+            need |= set(self.scan_list()) | {"SPY"} | {g[1] for g in self.R.get("ROTATION_GROUPS", [])}
         hourly = self.data.hourly(sorted(set(self.R["WATCHLIST"]) | trades_t))
         if not any(len(h[h.index.date == self.today]) for h in hourly.values()):
             return                                                   # no session today (a holiday) or no data yet

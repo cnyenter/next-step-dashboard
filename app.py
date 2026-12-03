@@ -470,66 +470,39 @@ UNIVERSE_SECTORS = {
     "WELL":"REITs","DLR":"REITs","VICI":"REITs","AVB":"REITs","EQR":"REITs",
 }
 UNIVERSE = sorted(UNIVERSE_SECTORS.keys())
-# A wider universe for the backtest only: liquid mid and small caps, sorted into the screener's sector names.
+# The wider universe, live from Dec 3, 2026: liquid mid and small caps, sorted into the screener's sector names.
 # Names already in UNIVERSE are skipped, and ones Yahoo no longer lists simply drop out of the download.
-EXTRA_SECTORS = {}
-for _t in "MPWR ONTO ENTG MKSI LSCC RMBS CRUS SLAB POWI SMTC AMKR ACLS FORM ALGM SITM".split():
-    EXTRA_SECTORS.setdefault(_t, "Semiconductors")
-for _t in "MANH GWRE PCOR DT ESTC CFLT PATH S U APPF BL QLYS TENB VRNS RPD BOX DOCN FRSH ZETA BRZE IOT GTLB MDB OKTA ZS NET HUBS TEAM TWLO DOCU".split():
-    EXTRA_SECTORS.setdefault(_t, "Software")
-for _t in "PSTG NTAP SMCI CIEN LITE COHR CRDO ALAB VRT CLS FN JBL FLEX TTMI SANM".split():
-    EXTRA_SECTORS.setdefault(_t, "Tech Hardware")
-for _t in "PINS SNAP RDDT ROKU ETSY CHWY DUOL SPOT TTD APP CVNA W EXPE TRIP".split():
-    EXTRA_SECTORS.setdefault(_t, "Internet & Media")
-for _t in "HOOD COIN IBKR LPLA SF EVR PJT HLI MARA RIOT".split():
-    EXTRA_SECTORS.setdefault(_t, "Capital Markets")
-for _t in "AFRM SOFI TOST FOUR".split():
-    EXTRA_SECTORS.setdefault(_t, "Payments")
-for _t in "WAL ZION EWBC CFG FHN PNFP WBS SNV CMA KEY".split():
-    EXTRA_SECTORS.setdefault(_t, "Banks")
-for _t in "AXON FIX EME PWR MTZ STRL POWL GNRC AAON WSO TTEK ACM BLDR UFPI XYL RBC ITT CW WWD".split():
-    EXTRA_SECTORS.setdefault(_t, "Industrials")
-for _t in "HEI KTOS AVAV RKLB ASTS LUNR ACHR JOBY".split():
-    EXTRA_SECTORS.setdefault(_t, "Aerospace & Defense")
-for _t in "SAIA ODFL XPO KNX JBHT CHRW ARCB LYFT".split():
-    EXTRA_SECTORS.setdefault(_t, "Transports")
-for _t in "TOL KBH MTH TMHC IBP BLD RIVN LCID".split():
-    EXTRA_SECTORS.setdefault(_t, "Autos & Housing")
-for _t in "DECK CROX ONON BIRK ELF FIVE BURL ANF AEO URBN GAP BOOT WSM RH DKS ULTA".split():
-    EXTRA_SECTORS.setdefault(_t, "Retail")
-for _t in "CAVA WING TXRH SHAK DPZ DRI RCL NCLH CCL VIK H".split():
-    EXTRA_SECTORS.setdefault(_t, "Restaurants & Travel")
-for _t in "CELH BJ SFM COKE KDP".split():
-    EXTRA_SECTORS.setdefault(_t, "Staples")
-for _t in "VKTX MDGL INSM EXEL HALO ALNY NBIX SRPT IONS CRSP BEAM NTLA TGTX AXSM CYTK ARWR".split():
-    EXTRA_SECTORS.setdefault(_t, "Biotech")
-for _t in "PODD TNDM IRTC GMED PEN LIVN NVCR MASI INSP TMDX".split():
-    EXTRA_SECTORS.setdefault(_t, "Medical Devices")
-for _t in "HIMS OSCR ALHC CNC MOH EHC ACHC DOCS".split():
-    EXTRA_SECTORS.setdefault(_t, "Healthcare Services")
-for _t in "AR RRC CTRA CHRD MTDR PR SM CIVI MGY EQT APA OVV".split():
-    EXTRA_SECTORS.setdefault(_t, "Oil & Gas")
-for _t in "NOV HP PTEN WFRD CHX TDW RIG VAL".split():
-    EXTRA_SECTORS.setdefault(_t, "Oil Services")
-for _t in "CLF AA MP CENX ATI CRS KGC AU HMY RGLD EGO CDE HL".split():
-    EXTRA_SECTORS.setdefault(_t, "Materials")
-for _t in "OLN CE HUN EMN AXTA".split():
-    EXTRA_SECTORS.setdefault(_t, "Chemicals")
-for _t in "OKLO SMR TLN NRG AES OGE CNP".split():
-    EXTRA_SECTORS.setdefault(_t, "Utilities")
-for _t in "COLD REXR STAG CUBE EGP".split():
-    EXTRA_SECTORS.setdefault(_t, "REITs")
-for _t in "IRDM LUMN".split():
-    EXTRA_SECTORS.setdefault(_t, "Telecom")
-for _t in "PBF DK".split():
-    EXTRA_SECTORS.setdefault(_t, "Refiners")
-for _t in "AM PAGP WES".split():
-    EXTRA_SECTORS.setdefault(_t, "Midstream")
-for _t in "CWST CLH".split():
-    EXTRA_SECTORS.setdefault(_t, "Waste")
-for _t in "PTON YETI".split():
-    EXTRA_SECTORS.setdefault(_t, "Consumer Discretionary")
-EXTRA_SECTORS = {t_: s_ for t_, s_ in EXTRA_SECTORS.items() if t_ not in UNIVERSE_SECTORS}
+EXTRA_SECTOR_NAMES = {
+    "Semiconductors": "MPWR ONTO ENTG MKSI LSCC RMBS CRUS SLAB POWI SMTC AMKR ACLS FORM ALGM SITM",
+    "Software": "MANH GWRE PCOR DT ESTC CFLT PATH S U APPF BL QLYS TENB VRNS RPD BOX DOCN FRSH ZETA BRZE IOT GTLB MDB OKTA ZS NET HUBS TEAM TWLO DOCU",
+    "Tech Hardware": "PSTG NTAP SMCI CIEN LITE COHR CRDO ALAB VRT CLS FN JBL FLEX TTMI SANM",
+    "Internet & Media": "PINS SNAP RDDT ROKU ETSY CHWY DUOL SPOT TTD APP CVNA W EXPE TRIP",
+    "Capital Markets": "HOOD COIN IBKR LPLA SF EVR PJT HLI MARA RIOT",
+    "Payments": "AFRM SOFI TOST FOUR",
+    "Banks": "WAL ZION EWBC CFG FHN PNFP WBS SNV CMA KEY",
+    "Industrials": "AXON FIX EME PWR MTZ STRL POWL GNRC AAON WSO TTEK ACM BLDR UFPI XYL RBC ITT CW WWD",
+    "Aerospace & Defense": "HEI KTOS AVAV RKLB ASTS LUNR ACHR JOBY",
+    "Transports": "SAIA ODFL XPO KNX JBHT CHRW ARCB LYFT",
+    "Autos & Housing": "TOL KBH MTH TMHC IBP BLD RIVN LCID",
+    "Retail": "DECK CROX ONON BIRK ELF FIVE BURL ANF AEO URBN GAP BOOT WSM RH DKS ULTA",
+    "Restaurants & Travel": "CAVA WING TXRH SHAK DPZ DRI RCL NCLH CCL VIK H",
+    "Staples": "CELH BJ SFM COKE KDP",
+    "Biotech": "VKTX MDGL INSM EXEL HALO ALNY NBIX SRPT IONS CRSP BEAM NTLA TGTX AXSM CYTK ARWR",
+    "Medical Devices": "PODD TNDM IRTC GMED PEN LIVN NVCR MASI INSP TMDX",
+    "Healthcare Services": "HIMS OSCR ALHC CNC MOH EHC ACHC DOCS",
+    "Oil & Gas": "AR RRC CTRA CHRD MTDR PR SM CIVI MGY EQT APA OVV",
+    "Oil Services": "NOV HP PTEN WFRD CHX TDW RIG VAL",
+    "Materials": "CLF AA MP CENX ATI CRS KGC AU HMY RGLD EGO CDE HL",
+    "Chemicals": "OLN CE HUN EMN AXTA",
+    "Utilities": "OKLO SMR TLN NRG AES OGE CNP",
+    "REITs": "COLD REXR STAG CUBE EGP",
+    "Telecom": "IRDM LUMN",
+    "Refiners": "PBF DK",
+    "Midstream": "AM PAGP WES",
+    "Waste": "CWST CLH",
+    "Consumer Discretionary": "PTON YETI",
+}
+EXTRA_SECTORS = {t_: s_ for s_, n_ in EXTRA_SECTOR_NAMES.items() for t_ in n_.split() if t_ not in UNIVERSE_SECTORS}
 
 # The rules in force until Nov 11, 2026. The Shadow Book judges setups raised before RULES_V2_FROM by these.
 SCREEN_RULES_V1 = dict(min_dv=20.0, max_ext=6.0, pullback_win=5, req_rs=True,
@@ -537,7 +510,15 @@ SCREEN_RULES_V1 = dict(min_dv=20.0, max_ext=6.0, pullback_win=5, req_rs=True,
 # The live rules from Nov 11, 2026, chosen with the Rule Changes Compared backtest: T1 within 8 ATRs, the 50 / 100 /
 # 200MA count as targets when nearer than a swing high, and the next open must be within 1 ATR of the signal close.
 RULES_V2_FROM = pd.Timestamp("2026-11-11")
-SCREEN_DEFAULTS = dict(SCREEN_RULES_V1, max_atr=8.0, ma_targets=True, max_open_atr=1.0)
+SCREEN_RULES_V2 = dict(SCREEN_RULES_V1, max_atr=8.0, ma_targets=True, max_open_atr=1.0)
+# The live rules from Dec 3, 2026, chosen with the "Setups, sectors and universe" backtest: the same setup rules on
+# a wider universe (EXTRA_SECTORS, mid and small caps), taking only setups whose group is strong (beat SPY over the
+# last 21 sessions and closed above its own 50MA on the signal day). screen_setup ignores the two new keys; the
+# screener page, the Shadow Book replay and the alert job apply them.
+RULES_V3_FROM = pd.Timestamp("2026-12-03")
+SCREEN_DEFAULTS = dict(SCREEN_RULES_V2, universe="wide", group_filter=True)
+# every earlier rule set and the first close it no longer applied to, oldest first
+RULE_HISTORY = [(RULES_V2_FROM, SCREEN_RULES_V1), (RULES_V3_FROM, SCREEN_RULES_V2)]
 
 @st.cache_data(ttl=3600, show_spinner="Scanning the universe...")
 def get_universe_ohlc(tickers, end_str, days=420):
@@ -775,7 +756,7 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 SHADOW_START = pd.Timestamp("2026-09-25")   # the first screener run: signals from this close onward are tracked
 # Streamlit's cache notices edits to the cached function but not to shadow_replay, which it calls. Raise this number
 # whenever shadow_replay starts recording something new, so a deploy shows it at once and not up to an hour later.
-SHADOW_CACHE_VERSION = 10
+SHADOW_CACHE_VERSION = 11
 SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the rest goes at the stop or the last target
 # The screener went long-only on this date, after the backtest showed its short setup losing in every year since 2022.
 # The live shadow book keeps the shorts raised before it as a record and tracks longs only from it. The backtest still
@@ -1008,7 +989,7 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
     `end_date`, when given, is the last close a setup may fire on (the backtest stops the day before the live
     book starts); trades opened by then are still managed through the latest bar.
     `shorts_before`, when given, stops short setups from that close on (the screener is long-only from SHORTS_OFF).
-    `rules_before`, a (date, rules) pair, judges setups that fired before that date by the older rules, so a rule
+    `rules_before`, a (date, rules) pair or a list of them, judges setups that fired before that date by the older rules, so a rule
     change does not rewrite the record kept before it.
     A skipped setup also records what it would have done if taken at that open anyway (`what_if_r`, measured
     against the risk planned at the signal close), so the entry rule itself can be judged.
@@ -1076,12 +1057,22 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
         j = int(gix.searchsorted(pd.Timestamp(date), side="right")) - 1
         return bool(j >= 0 and gv[j])
 
+    # earlier rule sets: one (date, rules) pair, or a list of them, oldest first; each applies to closes before its date
+    rb_list = [] if rules_before is None else ([rules_before] if isinstance(rules_before, tuple) else list(rules_before))
+
+    def rules_at(date):
+        for d_, r_ in rb_list:
+            if date < d_:
+                return r_
+        return P
+
     w, tol, trades = int(P["pullback_win"]), 1e-9, []
     for t, df in data.items():
-        P_pref = P if rules_before is None else dict(rules_before[1], **{k_: v_ for k_, v_ in P.items()})
-        if rules_before is not None:      # the prefilter has to let through anything either rule set could pass
-            P_pref["max_atr"] = max(P.get("max_atr", 0), rules_before[1].get("max_atr", 0))
-            P_pref["ma_targets"] = bool(P.get("ma_targets") or rules_before[1].get("ma_targets"))
+        is_extra = t in (extra_sectors or {}) and t not in UNIVERSE_SECTORS
+        P_pref = dict(P)
+        for _d, _r in rb_list:            # the prefilter has to let through anything any of the rule sets could pass
+            P_pref["max_atr"] = max(P_pref.get("max_atr", 0), _r.get("max_atr", 0))
+            P_pref["ma_targets"] = bool(P_pref.get("ma_targets") or _r.get("ma_targets"))
         prep = _signal_prep(df, P_pref, start, min_hist, sidx, s_close, prefilter, end)
         if prep is None:
             continue
@@ -1094,12 +1085,13 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
                 continue                                   # still in the last trade on this name
             res, is_long = None, None
             # the rule set for this close; set before the checks so an 8 EMA-only signal never reads another day's
-            P_i = rules_before[1] if (rules_before is not None and ix[i] < rules_before[0]) else P
+            P_i = rules_at(ix[i])
+            if is_extra and P_i.get("universe") != "wide":
+                continue                                   # a mid or small cap, on a day the wide universe was not in use
             for want_long, ok in ((True, long_ok), (False, short_ok)):
                 if not want_long and no_short is not None and ix[i] >= no_short:
                     continue                               # long-only from SHORTS_OFF
                 if ok[i] and t1_ok(i, want_long):
-                    P_i = rules_before[1] if (rules_before is not None and ix[i] < rules_before[0]) else P
                     spx_f = P_i.get("spx_filter")      # backtest option: only take longs in this SPX regime
                     if spx_f and want_long and spx_regime_at(ix[i]) not in {"not_bear": ("bull", "lean"), "bull": ("bull",),
                                                                              "dip": ("lean", "bear")}[spx_f]:
@@ -2981,6 +2973,8 @@ elif page_selection == "Swing Book":
         @st.cache_data(ttl=3600, show_spinner="Replaying the screener since it started...")
         def get_shadow_trades(end_str, live, today_iso, code_version):
             data = get_universe_ohlc(tuple(UNIVERSE), end_str)
+            more = get_universe_ohlc(tuple(sorted(EXTRA_SECTORS)), end_str)
+            data = dict(data or {}, **(more or {}))
             if not data:
                 return None
             if live:       # today's bar is unfinished, so work from the last completed session, as the screener does
@@ -2989,8 +2983,10 @@ elif page_selection == "Swing Book":
             sx_ = fetch_history("^SPX", period="2y", interval="1d")
             if sx_ is None or len(sx_) < 70:
                 return None
+            gd = get_universe_ohlc(tuple(["SPY"] + [g_[1] for g_ in ROTATION_GROUPS]), end_str)
+            grp = {t_: _daily_by_date(d_) for t_, d_ in (gd or {}).items()}
             return shadow_replay(data, sx_, SCREEN_DEFAULTS, SHADOW_START, shorts_before=SHORTS_OFF,
-                                 rules_before=(RULES_V2_FROM, SCREEN_RULES_V1))
+                                 rules_before=RULE_HISTORY, groups=grp, extra_sectors=EXTRA_SECTORS)
 
         sh_err = None
         try:
@@ -4600,6 +4596,9 @@ elif page_selection == "Swing Screener":
 
     end_str = (pd.Timestamp.now().normalize() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     data = get_universe_ohlc(tuple(UNIVERSE), end_str)
+    if data and SCREEN_DEFAULTS.get("universe") == "wide":        # mid and small caps too, from Dec 3, 2026
+        _more = get_universe_ohlc(tuple(sorted(EXTRA_SECTORS)), end_str)
+        data = dict(data, **(_more or {}))
     if not data:
         st.warning("Market data could not be loaded right now. Wait a moment and reload.")
         st.stop()
@@ -4664,27 +4663,9 @@ elif page_selection == "Swing Screener":
         r["book_entry"] = held["entry"] if held else None
     # new ideas first, then held names, each by R:R
     hits.sort(key=lambda r: (r["held"], -r["rr"]))
-
-    # Concentration control: best R:R per sector first, then allocation budget
-    # Sector concentration is now shown rather than enforced. The screen's job is to
-    # surface every qualifying setup; whether a second name in a group is one idea or
-    # two is a judgement to make at the chart, not a rule that hides candidates.
-    book_sector_count = {}
-    for _tk, _info in open_book.items():
-        _s = UNIVERSE_SECTORS.get(_tk) or _info.get("sector") or "Other"
-        book_sector_count[_s] = book_sector_count.get(_s, 0) + 1
-
-    chosen, alloc = [], 0.0
-    for r in hits:
-        r["sector_held"] = book_sector_count.get(r["sec"], 0)
-        size = r["size"]
-        if alloc + size > 100.0:
-            size = max(0.0, 100.0 - alloc)
-        if size < 2.0 and not r["held"]:
-            continue
-        r = dict(r, size=size)
-        alloc += size if not r["held"] else 0.0
-        chosen.append(r)
+    for r in hits:                      # mid and small caps carry their own sector names
+        if r.get("sec") == "Other" and r["t"] in EXTRA_SECTORS:
+            r["sec"] = EXTRA_SECTORS[r["t"]]
 
     # ---- sector and industry rotation (computed here so today's setups can carry their group's status) ----
     @st.cache_data(ttl=3600)
@@ -4715,11 +4696,46 @@ elif page_selection == "Swing Screener":
                 + "; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>"
                 + ("LEADING GROUP" if g_["status"] == "Leading" else "GROUP ROTATING IN") + "</span>")
 
-    st.caption(("Data through the close of %s. " % asof.strftime("%a %b %d")) if asof else ""
+    # Live from Dec 3, 2026: a setup only counts when its group is strong (beat SPY over the last month and closed
+    # above its own 50MA), the same test the backtest used. Names you already hold stay listed either way.
+    left_out = []
+    if SCREEN_DEFAULTS.get("group_filter") and rot:
+        def _strong(sec):
+            g_ = _rot_by.get(SECTOR_GROUP_ETF.get(sec, ""))
+            return bool(g_ and g_["r1"] > 0 and g_["above50"])
+        left_out = [r for r in hits if not r["held"] and not _strong(r["sec"])]
+        hits = [r for r in hits if r["held"] or _strong(r["sec"])]
+
+
+    # Concentration control: best R:R per sector first, then allocation budget
+    # Sector concentration is now shown rather than enforced. The screen's job is to
+    # surface every qualifying setup; whether a second name in a group is one idea or
+    # two is a judgement to make at the chart, not a rule that hides candidates.
+    book_sector_count = {}
+    for _tk, _info in open_book.items():
+        _s = UNIVERSE_SECTORS.get(_tk) or _info.get("sector") or "Other"
+        book_sector_count[_s] = book_sector_count.get(_s, 0) + 1
+
+    chosen, alloc = [], 0.0
+    for r in hits:
+        r["sector_held"] = book_sector_count.get(r["sec"], 0)
+        size = r["size"]
+        if alloc + size > 100.0:
+            size = max(0.0, 100.0 - alloc)
+        if size < 2.0 and not r["held"]:
+            continue
+        r = dict(r, size=size)
+        alloc += size if not r["held"] else 0.0
+        chosen.append(r)
+
+    st.caption((("Data through the close of %s. " % asof.strftime("%a %b %d")) if asof else "")
                + ("The current session is excluded until it settles, so this list will not change during the day. "
                   if session_live else "")
-               + "Scanned %d names. %d setup%s qualified."
-               % (len(data), len(hits), "" if len(hits) == 1 else "s"))
+               + "Scanned %d names (large, mid and small caps). %d setup%s qualified in a strong group."
+               % (len(data), len(hits), "" if len(hits) == 1 else "s")
+               + ((" %d more passed the setup rules but sit in a group that is not strong: %s." % (
+                   len(left_out), ", ".join(r_["t"] for r_ in left_out[:12]) + (" and others" if len(left_out) > 12 else "")))
+                  if left_out else ""))
 
     # ---- Setups that are still valid ----
     # Nothing is stored: the shared rules are replayed over recent closes, each day judged on the data that existed
