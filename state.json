@@ -87,20 +87,11 @@
   }
  ],
  "day": {
-  "date": "2026-12-02",
+  "date": "2026-12-03",
   "watch": {
    "TSLA": {
-    "ma21": 388.06,
-    "wk": 10.1,
-    "label": "Extended",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
-   "DIS": {
-    "ma21": 120.77,
-    "wk": 8.9,
+    "ma21": 391.38,
+    "wk": 10.4,
     "label": "Extended",
     "armed": false,
     "zone_sent": false,
