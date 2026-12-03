@@ -470,6 +470,66 @@ UNIVERSE_SECTORS = {
     "WELL":"REITs","DLR":"REITs","VICI":"REITs","AVB":"REITs","EQR":"REITs",
 }
 UNIVERSE = sorted(UNIVERSE_SECTORS.keys())
+# A wider universe for the backtest only: liquid mid and small caps, sorted into the screener's sector names.
+# Names already in UNIVERSE are skipped, and ones Yahoo no longer lists simply drop out of the download.
+EXTRA_SECTORS = {}
+for _t in "MPWR ONTO ENTG MKSI LSCC RMBS CRUS SLAB POWI SMTC AMKR ACLS FORM ALGM SITM".split():
+    EXTRA_SECTORS.setdefault(_t, "Semiconductors")
+for _t in "MANH GWRE PCOR DT ESTC CFLT PATH S U APPF BL QLYS TENB VRNS RPD BOX DOCN FRSH ZETA BRZE IOT GTLB MDB OKTA ZS NET HUBS TEAM TWLO DOCU".split():
+    EXTRA_SECTORS.setdefault(_t, "Software")
+for _t in "PSTG NTAP SMCI CIEN LITE COHR CRDO ALAB VRT CLS FN JBL FLEX TTMI SANM".split():
+    EXTRA_SECTORS.setdefault(_t, "Tech Hardware")
+for _t in "PINS SNAP RDDT ROKU ETSY CHWY DUOL SPOT TTD APP CVNA W EXPE TRIP".split():
+    EXTRA_SECTORS.setdefault(_t, "Internet & Media")
+for _t in "HOOD COIN IBKR LPLA SF EVR PJT HLI MARA RIOT".split():
+    EXTRA_SECTORS.setdefault(_t, "Capital Markets")
+for _t in "AFRM SOFI TOST FOUR".split():
+    EXTRA_SECTORS.setdefault(_t, "Payments")
+for _t in "WAL ZION EWBC CFG FHN PNFP WBS SNV CMA KEY".split():
+    EXTRA_SECTORS.setdefault(_t, "Banks")
+for _t in "AXON FIX EME PWR MTZ STRL POWL GNRC AAON WSO TTEK ACM BLDR UFPI XYL RBC ITT CW WWD".split():
+    EXTRA_SECTORS.setdefault(_t, "Industrials")
+for _t in "HEI KTOS AVAV RKLB ASTS LUNR ACHR JOBY".split():
+    EXTRA_SECTORS.setdefault(_t, "Aerospace & Defense")
+for _t in "SAIA ODFL XPO KNX JBHT CHRW ARCB LYFT".split():
+    EXTRA_SECTORS.setdefault(_t, "Transports")
+for _t in "TOL KBH MTH TMHC IBP BLD RIVN LCID".split():
+    EXTRA_SECTORS.setdefault(_t, "Autos & Housing")
+for _t in "DECK CROX ONON BIRK ELF FIVE BURL ANF AEO URBN GAP BOOT WSM RH DKS ULTA".split():
+    EXTRA_SECTORS.setdefault(_t, "Retail")
+for _t in "CAVA WING TXRH SHAK DPZ DRI RCL NCLH CCL VIK H".split():
+    EXTRA_SECTORS.setdefault(_t, "Restaurants & Travel")
+for _t in "CELH BJ SFM COKE KDP".split():
+    EXTRA_SECTORS.setdefault(_t, "Staples")
+for _t in "VKTX MDGL INSM EXEL HALO ALNY NBIX SRPT IONS CRSP BEAM NTLA TGTX AXSM CYTK ARWR".split():
+    EXTRA_SECTORS.setdefault(_t, "Biotech")
+for _t in "PODD TNDM IRTC GMED PEN LIVN NVCR MASI INSP TMDX".split():
+    EXTRA_SECTORS.setdefault(_t, "Medical Devices")
+for _t in "HIMS OSCR ALHC CNC MOH EHC ACHC DOCS".split():
+    EXTRA_SECTORS.setdefault(_t, "Healthcare Services")
+for _t in "AR RRC CTRA CHRD MTDR PR SM CIVI MGY EQT APA OVV".split():
+    EXTRA_SECTORS.setdefault(_t, "Oil & Gas")
+for _t in "NOV HP PTEN WFRD CHX TDW RIG VAL".split():
+    EXTRA_SECTORS.setdefault(_t, "Oil Services")
+for _t in "CLF AA MP CENX ATI CRS KGC AU HMY RGLD EGO CDE HL".split():
+    EXTRA_SECTORS.setdefault(_t, "Materials")
+for _t in "OLN CE HUN EMN AXTA".split():
+    EXTRA_SECTORS.setdefault(_t, "Chemicals")
+for _t in "OKLO SMR TLN NRG AES OGE CNP".split():
+    EXTRA_SECTORS.setdefault(_t, "Utilities")
+for _t in "COLD REXR STAG CUBE EGP".split():
+    EXTRA_SECTORS.setdefault(_t, "REITs")
+for _t in "IRDM LUMN".split():
+    EXTRA_SECTORS.setdefault(_t, "Telecom")
+for _t in "PBF DK".split():
+    EXTRA_SECTORS.setdefault(_t, "Refiners")
+for _t in "AM PAGP WES".split():
+    EXTRA_SECTORS.setdefault(_t, "Midstream")
+for _t in "CWST CLH".split():
+    EXTRA_SECTORS.setdefault(_t, "Waste")
+for _t in "PTON YETI".split():
+    EXTRA_SECTORS.setdefault(_t, "Consumer Discretionary")
+EXTRA_SECTORS = {t_: s_ for t_, s_ in EXTRA_SECTORS.items() if t_ not in UNIVERSE_SECTORS}
 
 # The rules in force until Nov 11, 2026. The Shadow Book judges setups raised before RULES_V2_FROM by these.
 SCREEN_RULES_V1 = dict(min_dv=20.0, max_ext=6.0, pullback_win=5, req_rs=True,
@@ -585,16 +645,32 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
         return _reject(why, 'Volume too thin')
     rs = (px / float(c.iloc[-64]) - 1.0) * 100.0 if len(c) > 64 else None
 
-    if want_long:
-        if not (px > m21 > m50 and px > m50):
+    if want_long and P.get("setup") == "ema8":
+        # The shallow version for leaders that never come back to the 21MA (backtest option): a stacked uptrend
+        # (price over the 8 EMA, over the 21, over the 50), a dip under the 8 EMA in the last 3 sessions and a close
+        # back above it, within max_ext8 % of the 8 EMA. The stop sits under the last 5 sessions' low.
+        e8 = c.ewm(span=8, adjust=False).mean()
+        m8 = float(e8.iloc[-1])
+        if not (px > m8 > m21 > m50):
             return _reject(why, 'Trend not intact')
-        if ext > P["max_ext"]:
-            return _reject(why, 'Too far from the 21MA')
-        if not bool((df["Low"].iloc[-int(P["pullback_win"]):] < e21.iloc[-int(P["pullback_win"]):]).any()):
-            return _reject(why, 'No recent pullback to the 21MA')
+        if (px / m8 - 1.0) * 100.0 > P.get("max_ext8", 3.0):
+            return _reject(why, 'Too far from the 8 EMA')
+        if not bool((df["Low"].iloc[-3:] < e8.iloc[-3:]).any()):
+            return _reject(why, 'No recent pullback to the 8 EMA')
         if P["req_rs"] and (rs is None or spx_3m is None or rs <= spx_3m):
             return _reject(why, 'Relative strength vs SPX fails')
-        stop = float(l.tail(10).min()) * 0.995
+        stop = float(l.tail(5).min()) * 0.995
+    if want_long:
+        if P.get("setup") != "ema8":
+            if not (px > m21 > m50 and px > m50):
+                return _reject(why, 'Trend not intact')
+            if ext > P["max_ext"]:
+                return _reject(why, 'Too far from the 21MA')
+            if not bool((df["Low"].iloc[-int(P["pullback_win"]):] < e21.iloc[-int(P["pullback_win"]):]).any()):
+                return _reject(why, 'No recent pullback to the 21MA')
+            if P["req_rs"] and (rs is None or spx_3m is None or rs <= spx_3m):
+                return _reject(why, 'Relative strength vs SPX fails')
+            stop = float(l.tail(10).min()) * 0.995
         if stop >= px:
             return _reject(why, 'Stop on the wrong side')
         risk = px - stop
@@ -706,7 +782,7 @@ SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the re
 # measures both sides, so the short rules stay in the code.
 SHORTS_OFF = pd.Timestamp("2026-10-27")
 # Rule changes the backtest compares (each is added on top of SCREEN_RULES_V1, the rules before Nov 11).
-RULE_GROUPS = {"Entry quality": "Live + ", "Targets, entry range and exits": None}
+RULE_GROUPS = {"Entry quality": "Live + ", "Setups, sectors and universe": "Wider + ", "Targets, entry range and exits": None}
 RULE_VARIANTS = {
     "Rules before Nov 11": {},
     "T1 within 8 ATRs": dict(max_atr=8.0),
@@ -725,6 +801,11 @@ RULE_VARIANTS = {
     "Live + pullback held a rising 50MA": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, rising_50=True),
     "Live + strong close on the signal day": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, strong_close=True),
     "Live + relative strength 5+ pts over SPX": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, rs_margin=5.0),
+    # new setups, sectors and a wider universe, each on top of the live rules
+    "Wider + only setups in a strong group": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, group_filter=True),
+    "Wider + 8 EMA pullbacks in strong groups": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, ema8=True),
+    "Wider + bigger universe (mid and small caps)": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, universe="wide"),
+    "Wider + bigger universe and 8 EMA pullbacks": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, universe="wide", ema8=True),
 }
 # The labelled backtest: the same replay run further back, ending the day before the live shadow book starts,
 # so the two never overlap. Each choice is the first close a setup may fire on.
@@ -868,6 +949,17 @@ def _signal_prep(df, P, start, min_hist, sidx, s_close, prefilter=True, end=None
                    & (ext <= P["max_ext"] + 1e-9) & dip & rs_long & st_long)
         short_ok = (base & (cv < ev * (1 + tol)) & (ev < sv * (1 + tol)) & (cv < sv * (1 + tol))
                     & (np.abs(ext) <= P["max_ext"] + 1e-9) & poke & rs_short & st_short)
+        if P.get("ema8"):      # the 8 EMA setup's own necessary conditions (backtest option)
+            e8v = cs.ewm(span=8, adjust=False).mean().values
+            dip8 = (df["Low"].values < e8v).astype(float)
+            dip8 = pd.Series(dip8).rolling(3).max().fillna(0).values > 0
+            lo5 = pd.Series(lv).rolling(5).min().values * 0.995
+            with np.errstate(invalid="ignore"):
+                st8 = np.isfinite(lo5) & (atrv > 0) & (lo5 < cv) & (cv - lo5 >= atrv * P["min_stop_atr"] - 1e-9 * cv)
+                long8 = (base & (cv > e8v * (1 - tol)) & (e8v > ev * (1 - tol)) & (ev > sv * (1 - tol))
+                         & ((cv / e8v - 1.0) * 100.0 <= P.get("max_ext8", 3.0) + 1e-9) & dip8 & rs_long & st8)
+        else:
+            long8 = np.zeros(n, bool)
         def t1_ok(i, is_long):
             """Necessary condition only: if a pivot target exists, it must be far enough for the reward-to-risk
             and the ATR distance. With no pivot beyond price the screener falls back to extensions, so pass."""
@@ -891,11 +983,12 @@ def _signal_prep(df, P, start, min_hist, sidx, s_close, prefilter=True, end=None
             return reward >= P["min_rr"] * risk - 0.01 and reward / atrv[i] <= P["max_atr"] + 0.01 / atrv[i]
     else:
         long_ok = short_ok = live
+        long8 = live if P.get("ema8") else np.zeros(n, bool)
         t1_ok = lambda i, is_long: True
-    return dict(df=df, ix=ix, n=n, ov=ov, hv=hv, lv=lv, cv=cv, long_ok=long_ok, short_ok=short_ok, t1_ok=t1_ok)
+    return dict(df=df, ix=ix, n=n, ov=ov, hv=hv, lv=lv, cv=cv, long_ok=long_ok, short_ok=short_ok, t1_ok=t1_ok, long8=long8)
 
 def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_hist=160, prefilter=True, end_date=None,
-                  shorts_before=None, rules_before=None):
+                  shorts_before=None, rules_before=None, groups=None, extra_sectors=None):
     """Replay the swing screener over history and manage every setup it would have raised.
 
     For each close from `start_date`, the shared rules are run on exactly the data that existed then
@@ -957,6 +1050,28 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
             return "bear"
         return "lean" if s_close[j] < s_e8[j] else "bull"
 
+    # group strength by date (for the group filter and the 8 EMA setup): a group is strong when it beat SPY over the
+    # last 21 sessions and closed above its own 50-day average
+    g_strong = {}
+    if groups and "SPY" in groups:
+        spy_ = groups["SPY"]
+        for etf_, gc in groups.items():
+            if etf_ == "SPY":
+                continue
+            al = pd.concat([gc.rename("g"), spy_.rename("s")], axis=1).dropna()
+            if len(al) < 60:
+                continue
+            ok_ = ((al["g"] / al["g"].shift(21)) > (al["s"] / al["s"].shift(21))) & (al["g"] > al["g"].rolling(50).mean())
+            g_strong[etf_] = (pd.DatetimeIndex(al.index), ok_.values)
+
+    def group_strong_at(sec, date):
+        e_ = SECTOR_GROUP_ETF.get(sec)
+        if e_ not in g_strong:
+            return False
+        gix, gv = g_strong[e_]
+        j = int(gix.searchsorted(pd.Timestamp(date), side="right")) - 1
+        return bool(j >= 0 and gv[j])
+
     w, tol, trades = int(P["pullback_win"]), 1e-9, []
     for t, df in data.items():
         P_pref = P if rules_before is None else dict(rules_before[1], **{k_: v_ for k_, v_ in P.items()})
@@ -966,10 +1081,11 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
         prep = _signal_prep(df, P_pref, start, min_hist, sidx, s_close, prefilter, end)
         if prep is None:
             continue
+        sec_t = UNIVERSE_SECTORS.get(t) or (extra_sectors or {}).get(t, "Other")
         df, ix, n, ov, hv, lv, cv = prep["df"], prep["ix"], prep["n"], prep["ov"], prep["hv"], prep["lv"], prep["cv"]
-        long_ok, short_ok, t1_ok = prep["long_ok"], prep["short_ok"], prep["t1_ok"]
+        long_ok, short_ok, t1_ok, long8 = prep["long_ok"], prep["short_ok"], prep["t1_ok"], prep["long8"]
         busy_in = busy_out = None
-        for i in np.where(long_ok | short_ok)[0]:
+        for i in np.where(long_ok | short_ok | long8)[0]:
             if busy_in is not None and busy_in <= i and (busy_out is None or busy_out > i):
                 continue                                   # still in the last trade on this name
             res, is_long = None, None
@@ -982,16 +1098,26 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
                     if spx_f and want_long and spx_regime_at(ix[i]) not in {"not_bear": ("bull", "lean"), "bull": ("bull",),
                                                                              "dip": ("lean", "bear")}[spx_f]:
                         continue
+                    if P_i.get("group_filter") and want_long and not group_strong_at(sec_t, ix[i]):
+                        continue
                     res = screen_setup(t, df.iloc[: i + 1], want_long, P_i, spx_3m_at(ix[i]))
                     if res is not None:
                         is_long = want_long
                         break
+            kind_ = "21MA"
+            if res is None and long8[i] and P.get("ema8") and group_strong_at(sec_t, ix[i]):
+                # the 8 EMA setup, only for names in a strong group (backtest option)
+                res = screen_setup(t, df.iloc[: i + 1], True, dict(P, setup="ema8"), spx_3m_at(ix[i]))
+                if res is not None:
+                    is_long, kind_ = True, "8EMA"
             if res is None:
                 continue
+            if res["sec"] == "Other":
+                res = dict(res, sec=sec_t)
             rec = dict(t=t, sec=res["sec"], side="Long" if is_long else "Short", signal_date=ix[i].date(),
                        signal_px=res["px"], stop=res["stop"], tg=list(res["tg"]), rr_signal=res["rr"],
                        open_lo=res["open_lo"], open_hi=res["open_hi"], last=float(cv[-1]),
-                       spx_up=spx_above50_at(ix[i]), spx_reg=spx_regime_at(ix[i]))
+                       spx_up=spx_above50_at(ix[i]), spx_reg=spx_regime_at(ix[i]), kind=kind_)
             if i == n - 1:
                 trades.append(dict(rec, status="Pending"))
                 continue
@@ -3005,8 +3131,19 @@ elif page_selection == "Swing Book":
             if sx_ is None or len(sx_) < 70:
                 return None
             P_ = dict(SCREEN_RULES_V1, **RULE_VARIANTS[variant]) if variant else SCREEN_DEFAULTS
+            if P_.get("universe") == "wide":
+                more = get_universe_ohlc(tuple(sorted(EXTRA_SECTORS)), end_str, days)
+                data = dict(data, **{t_: d_ for t_, d_ in (more or {}).items()})
+                if live:
+                    data = {t_: (d_.iloc[:-1] if len(d_) and d_.index[-1].date().isoformat() == today_iso else d_)
+                            for t_, d_ in data.items()}
+            grp = None
+            if P_.get("ema8") or P_.get("group_filter"):
+                gd = get_universe_ohlc(tuple(["SPY"] + [g_[1] for g_ in ROTATION_GROUPS]), end_str, days)
+                grp = {t_: _daily_by_date(d_) for t_, d_ in (gd or {}).items()}
             return shadow_replay(data, sx_, P_, start_ts, end_date=SHADOW_START - pd.Timedelta(days=1),
-                                 shorts_before=(pd.Timestamp(start_iso) if variant else None))
+                                 shorts_before=(pd.Timestamp(start_iso) if variant else None),
+                                 groups=grp, extra_sectors=EXTRA_SECTORS)
 
         bt_choice = st.session_state.get("bt_ran")
         if bt_choice not in BACKTEST_STARTS:
@@ -3188,7 +3325,7 @@ elif page_selection == "Swing Book":
         if RULE_GROUPS[cmp_group]:            # entry quality: the live rules, then each filter on top of them
             cmp_names = [_live_name] + [v_ for v_ in RULE_VARIANTS if v_.startswith(RULE_GROUPS[cmp_group])]
         else:
-            cmp_names = [v_ for v_ in RULE_VARIANTS if not v_.startswith("Live + ")]
+            cmp_names = [v_ for v_ in RULE_VARIANTS if not v_.startswith(("Live + ", "Wider + "))]
         if cmp_for in BACKTEST_STARTS:
             rows_c = []
             prog = st.progress(0.0, text="Replaying each rule set...")
@@ -3209,13 +3346,18 @@ elif page_selection == "Swing Book":
                 t1d = sorted((x_["tg"][0] / x_["signal_px"] - 1.0) * 100.0 for x_ in lg if x_.get("tg"))
                 t2d = sorted((x_["tg"][1] / x_["signal_px"] - 1.0) * 100.0 for x_ in lg if len(x_.get("tg") or []) > 1)
                 t2far = sum(1 for x_ in lg if any((g_ / x_["signal_px"] - 1.0) * 100.0 > 25.0 for g_ in (x_.get("tg") or [])))
+                e8_ = [x_ for x_ in ent if x_.get("kind") == "8EMA"]
+                e8r = [x_["r_mult"] for x_ in e8_ if x_.get("r_mult") is not None]
+                wide_ = sum(1 for x_ in ent if x_["t"] in EXTRA_SECTORS)
                 wid = sorted((x_["open_hi"] - x_["open_lo"]) / x_["signal_px"] * 100.0 for x_ in lg)
                 rows_c.append((vname, dict(sig=len(lg), ent=len(ent), skip=sum(1 for x_ in lg if x_["status"] == "Skipped"),
                                            win=(sum(1 for x_ in cl_ if x_["result"] > 0) / len(cl_) * 100.0 if cl_ else None),
                                            t1=(sum(1 for x_ in ent if x_["hits"] >= 1) / len(ent) * 100.0 if ent else None),
                                            avg=(sum(rs_) / len(rs_) if rs_ else None), net=sum(rs_),
                                            t1d=(t1d[len(t1d) // 2] if t1d else None), wid=(wid[len(wid) // 2] if wid else None),
-                                           t2d=(t2d[len(t2d) // 2] if t2d else None), far=t2far)))
+                                           t2d=(t2d[len(t2d) // 2] if t2d else None), far=t2far,
+                                           e8=("%d · %s" % (len(e8_), ("{:+.2f}R".format(sum(e8r) / len(e8r)) if e8r else "n/a")) if e8_ else "-"),
+                                           wide=wide_)))
             prog.empty()
             def _rc(v, fmt, good=None):
                 if v is None:
@@ -3225,22 +3367,24 @@ elif page_selection == "Swing Book":
             body_c = ""
             for vname, m_ in rows_c:
                 if m_ is None:
-                    body_c += "<tr><td>" + vname + "</td><td colspan='10' style='color:" + MUTED + ";'>could not be built</td></tr>"
+                    body_c += "<tr><td>" + vname + "</td><td colspan='12' style='color:" + MUTED + ";'>could not be built</td></tr>"
                     continue
                 body_c += ("<tr><td style='font-weight:" + ("700" if vname.startswith("Combined") else "400") + ";'>" + vname + "</td>"
                            + _rc(m_["ent"], "{:d}") + _rc(m_["skip"], "{:d}") + _rc(m_["win"], "{:.0f}%") + _rc(m_["t1"], "{:.0f}%")
                            + _rc(m_["avg"], "{:+.2f}R", 0.0) + _rc(m_["net"], "{:+.1f}R", 0.0)
                            + _rc(m_["t1d"], "{:.1f}%") + _rc(m_["t2d"], "{:.1f}%") + _rc(m_["far"], "{:d}")
-                           + _rc(m_["wid"], "{:.1f}%") + "</tr>")
+                           + _rc(m_["wid"], "{:.1f}%")
+                           + "<td style='text-align:right;'>" + m_["e8"] + "</td>" + _rc(m_["wide"], "{:d}") + "</tr>")
             st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Rule set</th><th style='text-align:right;'>Entered</th>"
                         "<th style='text-align:right;'>Skipped</th><th style='text-align:right;'>Closed in profit</th>"
                         "<th style='text-align:right;'>Reached T1</th><th style='text-align:right;'>Avg R</th>"
                         "<th style='text-align:right;'>Net R</th><th style='text-align:right;'>Typical T1 away</th>"
                         "<th style='text-align:right;'>Typical T2 away</th><th style='text-align:right;'>Setups with a target 25%+ away</th>"
-                        "<th style='text-align:right;'>Typical entry range</th></tr>" + body_c + "</table>"
+                        "<th style='text-align:right;'>Typical entry range</th><th style='text-align:right;'>8 EMA trades · avg R</th>"
+                        "<th style='text-align:right;'>Trades in added names</th></tr>" + body_c + "</table>"
                         "<p style='color:" + MUTED + "; font-size:12.5px; margin:8px 2px 0 2px;'>Typical means the median setup. "
                         "<strong>T1 away</strong> is T1's distance above the signal close; <strong>entry range</strong> is the width "
-                        "of the valid open range as a share of price. A target 25%+ away is the stale-high problem (any of T1 to T3). Skipped setups opened outside their range. The same "
+                        "of the valid open range as a share of price. A target 25%+ away is the stale-high problem (any of T1 to T3). A strong group beat SPY over the last month and closed above its own 50MA on the signal day. The bigger universe adds about 250 liquid mid and small caps; it is today's list of survivors, so it flatters those rows more than the others. Skipped setups opened outside their range. The same "
                         "backtest caveats apply: today's universe, no costs, unlimited positions.</p>", unsafe_allow_html=True)
 
     st.markdown("<p style='color:" + MUTED + "; font-size:11px; text-align:center; margin-top:18px;'>"
