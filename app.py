@@ -756,7 +756,7 @@ def screen_setup(t, df, want_long, P, spx_3m, why=None):
 SHADOW_START = pd.Timestamp("2026-09-25")   # the first screener run: signals from this close onward are tracked
 # Streamlit's cache notices edits to the cached function but not to shadow_replay, which it calls. Raise this number
 # whenever shadow_replay starts recording something new, so a deploy shows it at once and not up to an hour later.
-SHADOW_CACHE_VERSION = 11
+SHADOW_CACHE_VERSION = 12
 SHADOW_PLAN = (0.50, 0.25)                  # share sold at T1 and at T2; the rest goes at the stop or the last target
 # The screener went long-only on this date, after the backtest showed its short setup losing in every year since 2022.
 # The live shadow book keeps the shorts raised before it as a record and tracks longs only from it. The backtest still
@@ -1115,7 +1115,8 @@ def shadow_replay(data, spx, P, start_date=SHADOW_START, plan=SHADOW_PLAN, min_h
             rec = dict(t=t, sec=res["sec"], side="Long" if is_long else "Short", signal_date=ix[i].date(),
                        signal_px=res["px"], stop=res["stop"], tg=list(res["tg"]), rr_signal=res["rr"],
                        open_lo=res["open_lo"], open_hi=res["open_hi"], last=float(cv[-1]),
-                       spx_up=spx_above50_at(ix[i]), spx_reg=spx_regime_at(ix[i]), kind=kind_)
+                       spx_up=spx_above50_at(ix[i]), spx_reg=spx_regime_at(ix[i]), kind=kind_,
+                       atr=res.get("atr"))
             if i == n - 1:
                 trades.append(dict(rec, status="Pending"))
                 continue
@@ -1637,6 +1638,57 @@ MQ_SPX_SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRo0guFofgbG
 # by the Levels > Import pasted levels script. Same published document as the levels, tab gid 520001.
 SETUPS_SHEET_URL = SHEET_URL.replace("gid=0&", "gid=520001&")
 SWING_SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRo0guFofgbGZITI4EGe4aRciVLhlL0zFDmhLLPtxOn1dQ9ErjB3b9PPThlOd7adYmkGv90pv6YiBap/pub?gid=74511324&single=true&output=csv"
+
+# ==========================================
+# SCREENER RECORD (shared by the Swing Book and the Swing Screener)
+# ==========================================
+@st.cache_data(ttl=3600, show_spinner="Replaying the screener since it started...")
+def get_shadow_trades(end_str, live, today_iso, code_version):
+    data = get_universe_ohlc(tuple(UNIVERSE), end_str)
+    more = get_universe_ohlc(tuple(sorted(EXTRA_SECTORS)), end_str)
+    data = dict(data or {}, **(more or {}))
+    if not data:
+        return None
+    if live:       # today's bar is unfinished, so work from the last completed session, as the screener does
+        data = {t_: (d_.iloc[:-1] if len(d_) and d_.index[-1].date().isoformat() == today_iso else d_)
+                for t_, d_ in data.items()}
+    sx_ = fetch_history("^SPX", period="2y", interval="1d")
+    if sx_ is None or len(sx_) < 70:
+        return None
+    gd = get_universe_ohlc(tuple(["SPY"] + [g_[1] for g_ in ROTATION_GROUPS]), end_str)
+    grp = {t_: _daily_by_date(d_) for t_, d_ in (gd or {}).items()}
+    return shadow_replay(data, sx_, SCREEN_DEFAULTS, SHADOW_START, shorts_before=SHORTS_OFF,
+                         rules_before=RULE_HISTORY, groups=grp, extra_sectors=EXTRA_SECTORS)
+
+
+def shadow_clock():
+    """(end_str, live, today_iso) for get_shadow_trades: today's unfinished bar is dropped while the session is open."""
+    try:
+        now_et = pd.Timestamp.now(tz="US/Eastern")
+    except Exception:
+        now_et = pd.Timestamp.now()
+    live = (now_et.weekday() < 5) and (9 <= now_et.hour < 16)
+    end_str = (pd.Timestamp.now().normalize() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    return end_str, live, now_et.normalize().date().isoformat()
+
+def target_cells(x, hit_mark=True):
+    """T1 to T3 of a screener trade: a tick on each one hit, and a target past the T1 limit labelled as the runner's."""
+    d0 = pd.Timestamp(x["signal_date"])
+    lim = next((r_ for d_, r_ in RULE_HISTORY if d0 < d_), SCREEN_DEFAULTS).get("max_atr", SCREEN_DEFAULTS["max_atr"])
+    out = []
+    for n_, v in enumerate((list(x["tg"]) + [None, None, None])[:3]):
+        if not v:
+            out.append("<span style='color:" + MUTED + ";'>-</span>")
+            continue
+        px_ = "{:,.2f}".format(v)
+        hit = hit_mark and x.get("hits", 0) > n_
+        if hit:
+            out.append("<span style='color:" + GREEN + ";font-weight:600;'>&#10003; " + px_ + "</span>")
+        elif x.get("atr") and abs(v - x["signal_px"]) / x["atr"] > lim:
+            out.append("<span style='color:" + BLUE + ";'>runner</span><div style='font-size:10.5px;color:" + MUTED + ";'>" + px_ + "</div>")
+        else:
+            out.append(px_)
+    return out
 
 # ==========================================
 # PAGE 1: LIVE COCKPIT
@@ -2970,24 +3022,6 @@ elif page_selection == "Swing Book":
         _today = _now_et.normalize().date()
         _end_str = (pd.Timestamp.now().normalize() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 
-        @st.cache_data(ttl=3600, show_spinner="Replaying the screener since it started...")
-        def get_shadow_trades(end_str, live, today_iso, code_version):
-            data = get_universe_ohlc(tuple(UNIVERSE), end_str)
-            more = get_universe_ohlc(tuple(sorted(EXTRA_SECTORS)), end_str)
-            data = dict(data or {}, **(more or {}))
-            if not data:
-                return None
-            if live:       # today's bar is unfinished, so work from the last completed session, as the screener does
-                data = {t_: (d_.iloc[:-1] if len(d_) and d_.index[-1].date().isoformat() == today_iso else d_)
-                        for t_, d_ in data.items()}
-            sx_ = fetch_history("^SPX", period="2y", interval="1d")
-            if sx_ is None or len(sx_) < 70:
-                return None
-            gd = get_universe_ohlc(tuple(["SPY"] + [g_[1] for g_ in ROTATION_GROUPS]), end_str)
-            grp = {t_: _daily_by_date(d_) for t_, d_ in (gd or {}).items()}
-            return shadow_replay(data, sx_, SCREEN_DEFAULTS, SHADOW_START, shorts_before=SHORTS_OFF,
-                                 rules_before=RULE_HISTORY, groups=grp, extra_sectors=EXTRA_SECTORS)
-
         sh_err = None
         try:
             sh_trades = get_shadow_trades(_end_str, _live, _today.isoformat(), SHADOW_CACHE_VERSION)
@@ -3102,6 +3136,70 @@ elif page_selection == "Swing Book":
                           "take weeks; the all-trades figures count open trades at their last close. "
                           "<strong>YOURS</strong> marks a name your book opened within a week of the signal. "
                           "Vs owning SPX is the trade's result minus the index over the same days.</p>", unsafe_allow_html=True)
+
+            # ---- Two records side by side: what the screener raised, and what you chose to take ----
+            # The screener's record above counts every setup whether or not you took it. This splits that record by
+            # your decision and sets your own book beside it, so your judgment is measured separately from the rules.
+            ent = [x_ for x_ in sh_trades if x_["status"] in ("Open", "Closed") and x_.get("r_mult") is not None]
+            took_l = [x_ for x_ in ent if x_["mine"]]
+            pass_l = [x_ for x_ in ent if not x_["mine"]]
+
+            def _avg(v_):
+                v_ = [a_ for a_ in v_ if a_ is not None]
+                return (sum(v_) / len(v_)) if v_ else None
+
+            def _from_screener(tkr, d_):
+                if d_ is None or pd.isna(d_):
+                    return False
+                d_ = pd.Timestamp(d_).normalize()
+                return any(x_["t"] == tkr and pd.Timestamp(x_["signal_date"]) <= d_ <= pd.Timestamp(x_["signal_date"]) + pd.Timedelta(days=7)
+                           for x_ in sh_trades)
+
+            mine_rows = book[book["Date_Opened_dt"] >= SHADOW_START] if "Date_Opened_dt" in book.columns else book.iloc[0:0]
+            try:
+                _lv = get_live_prices(list(mine_rows[mine_rows["Status"] == "OPEN"]["Ticker"].unique())) if len(mine_rows) else {}
+            except Exception:
+                _lv = {}
+            own, own_scr = [], []
+            for _, row_ in mine_rows.iterrows():
+                is_open = row_["Status"] == "OPEN"
+                res_ = blended_result(row_, live=_lv.get(row_["Ticker"])) if is_open else blended_result(row_)
+                if is_open and _lv.get(row_["Ticker"]) is None:
+                    res_ = None
+                e_, s_ = _num(row_.get("Entry")), _num(row_.get("Stop"))
+                rk_ = (abs(e_ - s_) / e_ * 100.0) if (e_ and s_ and abs(e_ - s_) > 1e-9) else None
+                item = dict(t=row_["Ticker"], res=res_, r=((res_ / rk_) if (res_ is not None and rk_) else None), open=is_open)
+                (own_scr if _from_screener(row_["Ticker"], row_.get("Date_Opened_dt")) else own).append(item)
+
+            st.markdown("<div class='ns-section' style='margin-top:26px;'>&#9878;&#65039; Your Judgment vs The Screener "
+                        "<span style='font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; color:" + MUTED
+                        + ";'>&nbsp;operator only</span></div>", unsafe_allow_html=True)
+            a_t, a_p = _avg([x_["r_mult"] for x_ in took_l]), _avg([x_["r_mult"] for x_ in pass_l])
+            a_o = _avg([x_["res"] for x_ in own])
+            a_or = _avg([x_["r"] for x_ in own])
+            a_s = _avg([x_["res"] for x_ in own_scr])
+            tj = tile("Screener trades you took", _r(a_t), "%d trade%s, by the screener's rules" % (len(took_l), "" if len(took_l) == 1 else "s"), _col(a_t))
+            tj += tile("Screener trades you passed on", _r(a_p), "%d trade%s, by the screener's rules" % (len(pass_l), "" if len(pass_l) == 1 else "s"), _col(a_p))
+            tj += tile("Your filter's edge", (_sg(a_t - a_p, 2) + "R") if (a_t is not None and a_p is not None) else "n/a",
+                       "took minus passed: above zero means your picks beat the ones you skipped",
+                       _col(a_t - a_p) if (a_t is not None and a_p is not None) else MUTED)
+            tj += tile("Your own ideas", (_sg(a_o) + "%") if a_o is not None else "n/a",
+                       ("%d trade%s not raised by the screener%s" % (len(own), "" if len(own) == 1 else "s",
+                        (", " + _r(a_or) + " avg") if a_or is not None else "")) if own else "every trade since " + SHADOW_START.strftime("%b %d") + " came from the screener",
+                       _col(a_o))
+            tj += tile("Screener names, your way", (_sg(a_s) + "%") if a_s is not None else "n/a",
+                       "%d trade%s: your actual entries, exits and size of move" % (len(own_scr), "" if len(own_scr) == 1 else "s"), _col(a_s))
+            st.markdown("<div class='ns-row'>" + tj + "</div>", unsafe_allow_html=True)
+            st.markdown("<p style='color:" + MUTED + "; font-size:12.5px; margin:8px 2px 0 2px;'>"
+                        "Two separate records. <strong>The screener's</strong> (the shadow book above) counts every setup it raised, "
+                        "entered at the next open and managed by the rules, whether or not you took it. <strong>Yours</strong> is the "
+                        "Swing Book: what you actually entered after your own technical read. The first three tiles use the screener's "
+                        "yardstick for both groups, so <strong>Your filter's edge</strong> isolates your selection: are the setups you "
+                        "accept better than the ones you pass on? The last two are your real results since "
+                        + SHADOW_START.strftime("%b %d") + ", open trades marked to the current price, split by whether the screener "
+                        "raised the name within a week before you opened it. R on your own trades uses the Stop column as entered, "
+                        "so it reads high if that stop has since been moved up. Early on these are a handful of trades each: "
+                        "a direction to watch, not a verdict.</p>", unsafe_allow_html=True)
 
         # ---- Shadow backtest (operator only, clearly labelled) ----
         # The same replay and rules as the shadow book above, run over older history and stopped the day before the
@@ -4560,12 +4658,6 @@ elif page_selection == "Swing Screener":
                                            "the setup is right, and it inflates R:R. Setups whose swing low sits "
                                            "nearer than this are rejected rather than widened, because a widened stop "
                                            "is no longer the structural level.")
-        lookback_sessions = st.number_input("Also show setups from the last N sessions", 1, 40, 20, 1,
-                                           help="Re-runs the same rules against earlier closes, so a setup that "
-                                                "fired while you were away still shows up with the numbers it had "
-                                                "on the day. It always reaches back to the screener's first run, so "
-                                                "a setup stays until its stop or T1 is touched; this only looks "
-                                                "further back than that. 1 means today only.")
         max_atr = st.number_input("Max average daily ranges to T1", 4.0, 60.0, float(SCREEN_DEFAULTS["max_atr"]), 1.0,
                                   help="One ATR is roughly one session of movement, so 8 is about a week and a half. "
                                        "A structurally valid target that sits 40 ATRs away is a position trade, not a swing.")
@@ -4593,6 +4685,19 @@ elif page_selection == "Swing Screener":
         return out
 
     open_book = get_open_book(SWING_SHEET_URL)
+
+    @st.cache_data(ttl=300)
+    def get_book_dates(url):
+        """Every ticker and open date in the Swing Book, to mark which screener trades were taken."""
+        try:
+            b = pd.read_csv(url).dropna(subset=["Ticker"])
+            b["Ticker"] = b["Ticker"].astype(str).str.strip().str.upper()
+            b["Date_Opened_dt"] = parse_date_col(b["Date_Opened"])
+            return b[["Ticker", "Date_Opened_dt"]]
+        except Exception:
+            return None
+
+    _book_dates = get_book_dates(SWING_SHEET_URL) if operator else None
 
     end_str = (pd.Timestamp.now().normalize() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     data = get_universe_ohlc(tuple(UNIVERSE), end_str)
@@ -4737,59 +4842,10 @@ elif page_selection == "Swing Screener":
                    len(left_out), ", ".join(r_["t"] for r_ in left_out[:12]) + (" and others" if len(left_out) > 12 else "")))
                   if left_out else ""))
 
-    # ---- Setups that are still valid ----
-    # Nothing is stored: the shared rules are replayed over recent closes, each day judged on the data that existed
-    # then, and every setup is walked forward from the next session. A setup stays valid until its stop or T1 is
-    # touched, however long ago it fired.
-    prior, valid_rows, resolved_rows, today_set, start_d = {}, [], [], {r["t"] for r in chosen}, None
-    if operator and int(lookback_sessions) > 1 and data:     # the replay is only shown to the operator
-        ref_df = max(data.values(), key=len)
-        last_d = ref_df.index[-1].date()
-        start_d = ref_df.index[-min(int(lookback_sessions), len(ref_df))].date()
-        # A rolling window would drop a setup, or re-date it to a later day of the same pullback, the moment its first
-        # day scrolled out. Anchoring at the screener's first run keeps each one where it is until it is resolved.
-        start_d = min(start_d, SHADOW_START.date())
-        P_now = dict(min_dv=min_dv, max_ext=max_ext, pullback_win=pullback_win, req_rs=req_rs,
-                     min_stop_atr=min_stop_atr, min_rr=min_rr, max_atr=max_atr, pos_cap=pos_cap,
-                     ma_targets=ma_targets, max_open_atr=max_open_atr)
-        by_t = {}
-        for x in find_signals(data, sx, P_now, start_d, want_long=want_long):
-            if x["fired"] < last_d:                 # today's close is the main list above
-                by_t.setdefault(x["t"], []).append(x)
-        for t, lst in by_t.items():
-            df_t = data[t][~data[t].index.duplicated(keep="last")]      # the same frame find_signals indexed into
-            hv_, lv_, pick = df_t["High"].values.astype(float), df_t["Low"].values.astype(float), None
-            for x in lst:                           # oldest first: the first setup that is still alive, else the first one
-                x["outcome"], x["hits"], x["done"] = walk_setup(hv_, lv_, x["i"], x["px"], x["stop"], x["tg"], want_long)
-                if not x["done"] and pick is None:
-                    pick = x
-            r = pick if pick is not None else lst[0]
-            lc = float(df_t["Close"].iloc[-1])
-            r["last"] = lc
-            r["now"] = ((lc - r["px"]) / r["px"] * 100.0) if want_long else ((r["px"] - lc) / r["px"] * 100.0)
-            if want_long:
-                r["rr_now"] = ((r["tg"][0] - lc) / (lc - r["stop"])) if lc > r["stop"] else None
-            else:
-                r["rr_now"] = ((lc - r["tg"][0]) / (r["stop"] - lc)) if r["stop"] > lc else None
-            prior[t] = r
-        for t, r in prior.items():
-            if t in today_set:
-                continue
-            if not r["done"]:
-                why_ = []
-                res_ = screen_setup(t, data[t], want_long, P_now, spx_3m, why_)
-                r["why"] = why_[0] if (res_ is None and why_) else "Not on the list"
-                valid_rows.append(r)
-            else:
-                resolved_rows.append(r)
-        valid_rows.sort(key=lambda r: (not (r["open_lo"] <= r["last"] <= r["open_hi"] and r["hits"] == 0), -r["fired"].toordinal()))
-        resolved_rows.sort(key=lambda r: -r["fired"].toordinal())
-
+    # ---- Earlier setups are tracked by the screener record (get_shadow_trades), shown as Open Screener Trades below ----
+    valid_rows = []
     if not chosen:
-        if valid_rows:
-            st.info("Nothing new qualifies today. %d earlier setup%s still valid: see below." % (
-                len(valid_rows), " is" if len(valid_rows) == 1 else "s are"))
-        else:
+        if True:
             st.info("Nothing qualifies today. That is a valid result: with no clean pullbacks on offer, "
                     "the honest answer is no trade rather than a lower bar.")
     else:
@@ -4925,104 +4981,98 @@ elif page_selection == "Swing Screener":
                         "(SPY) over the last 21 and 63 sessions, at the same close as the setups above. A setup in a leading group, "
                         "or one rotating in, is tagged on the list above.</p>", unsafe_allow_html=True)
 
-    # ---- Still valid, and what happened since (operator only: none of these are enterable at today's open) ----
-    if operator and int(lookback_sessions) > 1:
-        st.markdown("<div class='ns-section' style='margin-top:22px;'>🗓️ Still Valid, And What Happened Since</div>",
-                    unsafe_allow_html=True)
-        st.markdown("<p style='color:" + MUTED + "; font-size:14px; margin:-4px 0 12px 2px;'>"
-                    "A setup stays <strong>valid</strong> until its stop or T1 is touched, however long ago it fired. This replays "
-                    "the screener's rules from its first run on " + (start_d.strftime("%b %d") if start_d else "day one") + ", dates each name by the "
-                    "first day its setup appeared, and walks price forward from the next session; the stop moves to breakeven "
-                    "once T1 fills. <strong>New entry</strong> asks a different question: would the last close still clear the "
-                    "minimum reward to risk and stop distance with the same stop and T1? If not, the setup is live only for "
-                    "people already in it. <strong>Last close</strong> is the latest completed session, not a live quote.</p>",
-                    unsafe_allow_html=True)
-        allp = list(prior.values())
-        if allp:
-            n_all = len(allp)
-            n_stop = sum(1 for r in allp if r["done"] and r["hits"] == 0)
-            n_reach = sum(1 for r in allp if r["hits"] >= 1)
-            n_open = sum(1 for r in allp if (not r["done"]) and r["hits"] == 0)
-            st.markdown("<div class='ns-panel' style='border-left:3px solid " + BLUE + ";'>"
-                        "<span style='font-size:13.5px;color:#cdd8e4;'><strong>Of the " + str(n_all)
-                        + (" setup" if n_all == 1 else " setups") + " that fired in this window</strong> (including any still on today's list), "
-                        + str(n_stop) + " " + ("was" if n_stop == 1 else "were") + " stopped out, "
-                        + str(n_reach) + " reached T1 or better, and " + str(n_open) + " "
-                        + ("has" if n_open == 1 else "have") + " not yet touched the stop or T1. This is a hypothetical scorecard: it assumes "
-                          "entry at that day's close and scores any bar that touches both the stop and a target as a "
-                          "stop. A few sessions is a trend to watch, not a verdict.</span></div>",
-                        unsafe_allow_html=True)
-
-        def _held_chip(t_):
-            if t_ not in open_book:
-                return ""
-            return ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; font-weight:600; "
-                    "padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK</span>")
-
-        def _entry_note(r):
-            lc, lo_, hi_ = r["last"], r["open_lo"], r["open_hi"]
-            if r["hits"] >= 1:
-                return "Holders only", MUTED
-            if lo_ <= lc <= hi_:
-                return (("Valid up to " if want_long else "Valid down to ") + "{:,.2f}".format(hi_ if want_long else lo_)), GREEN
-            too_close = (lc < lo_) if want_long else (lc > hi_)
-            return ("Too close to its stop" if too_close else "R:R below %.1f from here" % min_rr), AMBER
-
-        if valid_rows:
-            rows_v = ""
-            for r in valid_rows[:15]:
-                note, ncol = _entry_note(r)
-                rr_txt = "{:.1f}".format(r["rr_now"]) if (r["rr_now"] is not None and r["rr_now"] >= 0) else "-"   # past T1: nothing left to measure
-                rows_v += ("<tr><td style='font-weight:700;'>" + r["t"] + _held_chip(r["t"])
-                           + (spx_chip(spx_tag_at(_spx_c, r["fired"])) if len(_spx_c) else "") + "</td>"
-                           "<td style='color:" + MUTED + ";'>" + r["sec"] + "</td>"
-                           "<td style='color:" + MUTED + ";'>" + r["fired"].strftime("%a %b %d") + "</td>"
-                           "<td style='text-align:right;'>" + "{:,.2f}".format(r["px"]) + "</td>"
-                           "<td style='text-align:right;color:" + RED + ";'>" + "{:,.2f}".format(r["stop"]) + "</td>"
-                           "<td style='text-align:right;color:" + GREEN + ";'>" + "{:,.2f}".format(r["tg"][0]) + "</td>"
-                           "<td style='text-align:right;'>" + "{:,.2f}".format(r["last"]) + "</td>"
-                           "<td style='text-align:right;font-weight:600;color:" + (GREEN if r["now"] >= 0 else RED) + ";'>"
-                           + "{:+.1f}%".format(r["now"]) + "</td>"
-                           "<td style='text-align:right;font-weight:700;color:" + AMBER + ";'>" + rr_txt + "</td>"
-                           "<td style='color:" + ncol + ";font-weight:600;'>" + note + "</td>"
-                           "<td style='color:" + MUTED + ";'>" + r["why"] + "</td></tr>")
-            st.markdown("<div style='font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:" + GREEN + ";margin:10px 0 4px 2px;'>"
-                        "Still valid</div><table class='ns-tbl'><tr>"
-                        "<th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Sector</th>"
-                        "<th style='text-align:left;'>Fired</th><th style='text-align:right;'>Entry that day</th>"
-                        "<th style='text-align:right;'>Stop</th><th style='text-align:right;'>T1</th>"
-                        "<th style='text-align:right;'>Last close</th><th style='text-align:right;'>Now</th>"
-                        "<th style='text-align:right;'>R:R from here</th><th style='text-align:left;'>New entry</th>"
-                        "<th style='text-align:left;'>Left today's list because</th>"
-                        "</tr>" + rows_v + "</table>", unsafe_allow_html=True)
-            if len(valid_rows) > 15:
-                st.caption("Showing 15 of " + str(len(valid_rows)) + " setups that are still valid.")
+    # ---- Open screener trades: every setup the screener raised that is still being managed by its rules ----
+    # The same record as the Shadow Book on the Swing Book page (entered at the next open if it lands in the valid
+    # range, 50 / 25 / 25 at the targets, stop to breakeven once T1 prints), whether or not anyone took it.
+    if want_long:
+        st.markdown("<div class='ns-section' style='margin-top:22px;'>&#128203; Open Screener Trades</div>", unsafe_allow_html=True)
+        try:
+            _e, _l, _d = shadow_clock()
+            sh_all = get_shadow_trades(_e, _l, _d, SHADOW_CACHE_VERSION)
+        except Exception as e_:
+            sh_all = None
+            if operator:
+                st.warning("The screener record could not be built: %s: %s" % (type(e_).__name__, str(e_)[:160]))
+        if sh_all is None:
+            st.info("The screener record could not be loaded right now. Reload in a minute.")
         else:
-            st.info("No earlier setup is still valid: every one has either been stopped out, reached T1, or is on today's list.")
-
-        if resolved_rows:
-            rows_r = ""
-            for r in resolved_rows[:12]:
-                o_col = RED if r["hits"] == 0 else (GREEN if r["outcome"] == "All targets hit" else AMBER)
-                rows_r += ("<tr><td style='font-weight:700;'>" + r["t"] + _held_chip(r["t"]) + "</td>"
-                           "<td style='color:" + MUTED + ";'>" + r["sec"] + "</td>"
-                           "<td style='color:" + MUTED + ";'>" + r["fired"].strftime("%a %b %d") + "</td>"
-                           "<td style='text-align:right;'>" + "{:,.2f}".format(r["px"]) + "</td>"
-                           "<td style='text-align:right;color:" + RED + ";'>" + "{:,.2f}".format(r["stop"]) + "</td>"
-                           "<td style='text-align:right;color:" + GREEN + ";'>" + "{:,.2f}".format(r["tg"][0]) + "</td>"
-                           "<td style='color:" + o_col + ";font-weight:600;'>" + r["outcome"] + "</td>"
-                           "<td style='text-align:right;'>" + "{:,.2f}".format(r["last"]) + "</td>"
-                           "<td style='text-align:right;font-weight:600;color:" + (GREEN if r["now"] >= 0 else RED) + ";'>"
-                           + "{:+.1f}%".format(r["now"]) + "</td></tr>")
-            st.markdown("<div style='font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:" + MUTED + ";margin:16px 0 4px 2px;'>"
-                        "Resolved</div><table class='ns-tbl'><tr>"
-                        "<th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Sector</th>"
-                        "<th style='text-align:left;'>Fired</th><th style='text-align:right;'>Entry that day</th>"
-                        "<th style='text-align:right;'>Stop</th><th style='text-align:right;'>T1</th>"
-                        "<th style='text-align:left;'>Outcome</th><th style='text-align:right;'>Last close</th>"
-                        "<th style='text-align:right;'>Now</th></tr>" + rows_r + "</table>", unsafe_allow_html=True)
-            if len(resolved_rows) > 12:
-                st.caption("Showing the 12 most recent of " + str(len(resolved_rows)) + " resolved setups.")
+            live_l = [x_ for x_ in sh_all if x_["status"] == "Open" and x_["side"] == "Long"]
+            live_l.sort(key=lambda x_: -pd.Timestamp(x_["signal_date"]).toordinal())
+            st.markdown("<p style='color:" + MUTED + "; font-size:14px; margin:-4px 0 12px 2px;'>"
+                        "Every setup the screener has raised that is <strong>still open by its own rules</strong>, whether or not "
+                        "it is in the book. Each one entered at the next open after it fired (only if that open was inside the "
+                        "valid range), sells half at T1 and a quarter at T2, and moves the stop to breakeven once T1 prints. "
+                        "<strong>P&amp;L</strong> counts what has been sold at its target and the rest at the last completed close.</p>",
+                        unsafe_allow_html=True)
+            if not live_l:
+                st.info("No screener trade is open right now: every setup it raised has hit its stop or its last target.")
+            else:
+                rows_o = ""
+                for x_ in live_l:
+                    held = x_["t"] in open_book
+                    chip = ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; font-weight:600; "
+                            "padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK</span>") if held else ""
+                    stop_now = x_["entry"] if x_["hits"] >= 1 else x_["stop"]
+                    stop_h = ("<span style='color:" + AMBER + ";'>" + "{:,.2f}".format(stop_now) + "</span>"
+                              "<div style='font-size:10.5px;color:" + MUTED + ";'>breakeven</div>") if x_["hits"] >= 1 \
+                        else ("<span style='color:" + RED + ";'>" + "{:,.2f}".format(stop_now) + "</span>")
+                    t1_, t2_, t3_ = target_cells(x_)
+                    pl = x_["result"]
+                    r_ = x_.get("r_mult")
+                    rows_o += ("<tr><td style='font-weight:700;'>" + x_["t"] + chip
+                               + (spx_chip(spx_tag_at(_spx_c, x_["signal_date"])) if len(_spx_c) else "") + "</td>"
+                               "<td style='color:" + MUTED + ";'>" + str(x_.get("sec") or "") + "</td>"
+                               "<td style='color:" + MUTED + ";'>" + pd.Timestamp(x_["signal_date"]).strftime("%a %b %d") + "</td>"
+                               "<td style='text-align:right;'>" + "{:,.2f}".format(x_["entry"]) + "</td>"
+                               "<td style='text-align:right;'>" + stop_h + "</td>"
+                               "<td style='text-align:right;'>" + t1_ + "</td><td style='text-align:right;'>" + t2_ + "</td>"
+                               "<td style='text-align:right;'>" + t3_ + "</td>"
+                               "<td style='text-align:right;'>" + "{:,.2f}".format(x_["last"]) + "</td>"
+                               "<td style='text-align:right;font-weight:600;color:" + (GREEN if pl >= 0 else RED) + ";'>" + "{:+.1f}%".format(pl) + "</td>"
+                               "<td style='text-align:right;color:" + (GREEN if (r_ or 0) >= 0 else RED) + ";'>"
+                               + ("{:+.2f}R".format(r_) if r_ is not None else "-") + "</td></tr>")
+                st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Sector</th>"
+                            "<th style='text-align:left;'>Fired</th><th style='text-align:right;'>Entry</th>"
+                            "<th style='text-align:right;'>Stop now</th><th style='text-align:right;'>T1</th>"
+                            "<th style='text-align:right;'>T2</th><th style='text-align:right;'>T3</th>"
+                            "<th style='text-align:right;'>Last close</th><th style='text-align:right;'>P&amp;L</th>"
+                            "<th style='text-align:right;'>R</th></tr>" + rows_o + "</table>", unsafe_allow_html=True)
+                n_t1 = sum(1 for x_ in live_l if x_["hits"] >= 1)
+                n_up = sum(1 for x_ in live_l if x_["result"] > 0)
+                st.markdown("<p style='color:" + MUTED + "; font-size:12.5px; margin:6px 2px 0 2px;'>"
+                            + "%d open: %d in profit, %d past T1 and riding a breakeven stop. " % (len(live_l), n_up, n_t1)
+                            + "&#10003; marks a target that has been hit. <strong>runner</strong> marks a target further than the "
+                              "screener's limit for T1, kept for the last quarter rather than forecast. <strong>IN BOOK</strong> marks a name "
+                              "the Swing Book holds; its entry and exits there may differ. R is the P&amp;L divided by the risk from the "
+                              "entry to the original stop. Hypothetical: fills at the open, and a bar touching both the stop and a "
+                              "target counts as a stop.</p>", unsafe_allow_html=True)
+            if operator:
+                rec_c = [x_ for x_ in sh_all if x_["status"] == "Closed" and x_["side"] == "Long"]
+                rec_c.sort(key=lambda x_: -pd.Timestamp(x_["exit_date"]).toordinal())
+                with st.expander("Closed screener trades (%d, operator only)" % len(rec_c)):
+                    rr_c = ""
+                    for x_ in rec_c[:30]:
+                        how = x_["how"]
+                        o_col = RED if how == "Stopped out" else (AMBER if how.startswith("Breakeven") else GREEN)
+                        t1_, t2_, t3_ = target_cells(x_)
+                        rr_c += ("<tr><td style='font-weight:700;'>" + x_["t"] + ("<span style='border:1px solid " + AMBER + "; color:" + AMBER
+                                 + "; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:8px;'>TAKEN</span>"
+                                 if book_match(x_, _book_dates) else "") + "</td>"
+                                 "<td style='color:" + MUTED + ";'>" + pd.Timestamp(x_["signal_date"]).strftime("%b %d") + "</td>"
+                                 "<td style='text-align:right;'>" + "{:,.2f}".format(x_["entry"]) + "</td>"
+                                 "<td style='text-align:right;'>" + t1_ + "</td><td style='text-align:right;'>" + t2_ + "</td>"
+                                 "<td style='text-align:right;'>" + t3_ + "</td>"
+                                 "<td style='color:" + o_col + ";font-weight:600;'>" + how + "</td>"
+                                 "<td style='color:" + MUTED + ";'>" + pd.Timestamp(x_["exit_date"]).strftime("%b %d") + "</td>"
+                                 "<td style='text-align:right;color:" + (GREEN if x_["result"] >= 0 else RED) + ";'>" + "{:+.1f}%".format(x_["result"]) + "</td>"
+                                 "<td style='text-align:right;'>" + ("{:+.2f}R".format(x_["r_mult"]) if x_.get("r_mult") is not None else "-") + "</td></tr>")
+                    st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Fired</th>"
+                                "<th style='text-align:right;'>Entry</th><th style='text-align:right;'>T1</th><th style='text-align:right;'>T2</th>"
+                                "<th style='text-align:right;'>T3</th><th style='text-align:left;'>Outcome</th><th style='text-align:left;'>Closed</th>"
+                                "<th style='text-align:right;'>P&amp;L</th><th style='text-align:right;'>R</th></tr>" + rr_c + "</table>"
+                                "<p style='color:" + MUTED + ";font-size:12.5px;margin:6px 2px 0 2px;'>The 30 most recent. <strong>TAKEN</strong> "
+                                "marks one your book opened within a week of the signal. The full record, with averages and your "
+                                "judgment against it, is in the Shadow Book on the Swing Book page.</p>", unsafe_allow_html=True)
 
     st.markdown("<p style='color:" + MUTED + "; font-size:11.5px; text-align:center; margin-top:16px;'>"
                 "A screen is a starting point, not a trade list. Check earnings dates before entering anything. "
