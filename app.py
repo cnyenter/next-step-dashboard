@@ -5046,6 +5046,51 @@ elif page_selection == "Swing Screener":
                               "the Swing Book holds; its entry and exits there may differ. R is the P&amp;L divided by the risk from the "
                               "entry to the original stop. Hypothetical: fills at the open, and a bar touching both the stop and a "
                               "target counts as a stop.</p>", unsafe_allow_html=True)
+
+            # Raised but not entered: today's new setups waiting for the open, and recent ones whose next open landed
+            # outside the valid range, so the rules never entered them.
+            cut_ = pd.Timestamp.now().normalize() - pd.Timedelta(days=30)
+            ne_l = [x_ for x_ in sh_all if x_["side"] == "Long" and x_["status"] in ("Pending", "Skipped")
+                    and pd.Timestamp(x_["signal_date"]) >= cut_]
+            ne_l.sort(key=lambda x_: (0 if x_["status"] == "Pending" else 1, -pd.Timestamp(x_["signal_date"]).toordinal()))
+            if ne_l:
+                rows_n = ""
+                for x_ in ne_l:
+                    held = x_["t"] in open_book
+                    chip = ("<span style='border:1px solid " + AMBER + "; color:" + AMBER + "; font-size:9.5px; font-weight:600; "
+                            "padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK</span>") if held else ""
+                    t1_, t2_, t3_ = target_cells(x_, hit_mark=False)
+                    if x_["status"] == "Pending":
+                        op_h = "<span style='color:" + MUTED + ";'>next open</span>"
+                        why_h = "<span style='color:" + GREEN + ";font-weight:600;'>Pending</span><div style='font-size:10.5px;color:" + MUTED + ";'>enters at the next open if inside the range</div>"
+                    else:
+                        op_h = "{:,.2f}".format(x_["entry"])
+                        if x_.get("beyond_stop"):
+                            why_ = "Opened through the stop"
+                        else:
+                            why_ = "Opened %s the range" % x_.get("gap", "outside")
+                        wi = x_.get("what_if_r")
+                        why_h = ("<span style='color:" + AMBER + ";font-weight:600;'>" + why_ + "</span>"
+                                 + ("<div style='font-size:10.5px;color:" + MUTED + ";'>taken anyway: " + "{:+.2f}R".format(wi) + " so far</div>" if wi is not None else ""))
+                    rows_n += ("<tr><td style='font-weight:700;'>" + x_["t"] + chip + "</td>"
+                               "<td style='color:" + MUTED + ";'>" + pd.Timestamp(x_["signal_date"]).strftime("%a %b %d") + "</td>"
+                               "<td style='text-align:right;'>" + "{:,.2f}".format(x_["signal_px"]) + "</td>"
+                               "<td style='text-align:right;'>" + "{:,.2f} to {:,.2f}".format(x_["open_lo"], x_["open_hi"]) + "</td>"
+                               "<td style='text-align:right;'>" + op_h + "</td>"
+                               "<td style='text-align:right;color:" + RED + ";'>" + "{:,.2f}".format(x_["stop"]) + "</td>"
+                               "<td style='text-align:right;'>" + t1_ + "</td><td style='text-align:right;'>" + t2_ + "</td>"
+                               "<td style='text-align:right;'>" + t3_ + "</td><td>" + why_h + "</td></tr>")
+                st.markdown("<div style='font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:" + MUTED + ";margin:18px 0 4px 2px;'>"
+                            "Raised but not entered, last 30 days</div>"
+                            "<table class='ns-tbl'><tr><th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Fired</th>"
+                            "<th style='text-align:right;'>Close that day</th><th style='text-align:right;'>Valid entry</th>"
+                            "<th style='text-align:right;'>Next open</th><th style='text-align:right;'>Stop</th>"
+                            "<th style='text-align:right;'>T1</th><th style='text-align:right;'>T2</th><th style='text-align:right;'>T3</th>"
+                            "<th style='text-align:left;'>Status</th></tr>" + rows_n + "</table>"
+                            "<p style='color:" + MUTED + ";font-size:12.5px;margin:6px 2px 0 2px;'>The rules only enter a setup when the "
+                            "next open lands inside its valid entry range. These did not (or are waiting for that open), so they are not "
+                            "in the record above. <strong>Taken anyway</strong> is what entering at that open would have done so far, in "
+                            "R of the risk planned at the signal.</p>", unsafe_allow_html=True)
             if operator:
                 rec_c = [x_ for x_ in sh_all if x_["status"] == "Closed" and x_["side"] == "Long"]
                 rec_c.sort(key=lambda x_: -pd.Timestamp(x_["exit_date"]).toordinal())
