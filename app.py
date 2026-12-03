@@ -806,6 +806,10 @@ RULE_VARIANTS = {
     "Wider + 8 EMA pullbacks in strong groups": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, ema8=True),
     "Wider + bigger universe (mid and small caps)": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, universe="wide"),
     "Wider + bigger universe and 8 EMA pullbacks": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, universe="wide", ema8=True),
+    "Wider + bigger universe, strong groups only": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0, universe="wide",
+                                                         group_filter=True),
+    "Wider + bigger universe, strong groups, SPX pulling back": dict(ma_targets=True, max_atr=8.0, max_open_atr=1.0,
+                                                                      universe="wide", group_filter=True, spx_filter="dip"),
 }
 # The labelled backtest: the same replay run further back, ending the day before the live shadow book starts,
 # so the two never overlap. Each choice is the first close a setup may fire on.
