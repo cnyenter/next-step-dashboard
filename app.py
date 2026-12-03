@@ -5014,7 +5014,7 @@ elif page_selection == "Swing Screener":
                             "padding:1px 6px; border-radius:4px; margin-left:8px;'>IN BOOK</span>") if held else ""
                     stop_now = x_["entry"] if x_["hits"] >= 1 else x_["stop"]
                     stop_h = ("<span style='color:" + AMBER + ";'>" + "{:,.2f}".format(stop_now) + "</span>"
-                              "<div style='font-size:10.5px;color:" + MUTED + ";'>breakeven</div>") if x_["hits"] >= 1 \
+                              "<div style='font-size:10.5px;color:" + MUTED + ";'>breakeven, was " + "{:,.2f}".format(x_["stop"]) + "</div>") if x_["hits"] >= 1 \
                         else ("<span style='color:" + RED + ";'>" + "{:,.2f}".format(stop_now) + "</span>")
                     t1_, t2_, t3_ = target_cells(x_)
                     pl = x_["result"]
@@ -5060,6 +5060,7 @@ elif page_selection == "Swing Screener":
                                  if book_match(x_, _book_dates) else "") + "</td>"
                                  "<td style='color:" + MUTED + ";'>" + pd.Timestamp(x_["signal_date"]).strftime("%b %d") + "</td>"
                                  "<td style='text-align:right;'>" + "{:,.2f}".format(x_["entry"]) + "</td>"
+                                 "<td style='text-align:right;color:" + RED + ";'>" + "{:,.2f}".format(x_["stop"]) + "</td>"
                                  "<td style='text-align:right;'>" + t1_ + "</td><td style='text-align:right;'>" + t2_ + "</td>"
                                  "<td style='text-align:right;'>" + t3_ + "</td>"
                                  "<td style='color:" + o_col + ";font-weight:600;'>" + how + "</td>"
@@ -5067,7 +5068,7 @@ elif page_selection == "Swing Screener":
                                  "<td style='text-align:right;color:" + (GREEN if x_["result"] >= 0 else RED) + ";'>" + "{:+.1f}%".format(x_["result"]) + "</td>"
                                  "<td style='text-align:right;'>" + ("{:+.2f}R".format(x_["r_mult"]) if x_.get("r_mult") is not None else "-") + "</td></tr>")
                     st.markdown("<table class='ns-tbl'><tr><th style='text-align:left;'>Ticker</th><th style='text-align:left;'>Fired</th>"
-                                "<th style='text-align:right;'>Entry</th><th style='text-align:right;'>T1</th><th style='text-align:right;'>T2</th>"
+                                "<th style='text-align:right;'>Entry</th><th style='text-align:right;'>Stop</th><th style='text-align:right;'>T1</th><th style='text-align:right;'>T2</th>"
                                 "<th style='text-align:right;'>T3</th><th style='text-align:left;'>Outcome</th><th style='text-align:left;'>Closed</th>"
                                 "<th style='text-align:right;'>P&amp;L</th><th style='text-align:right;'>R</th></tr>" + rr_c + "</table>"
                                 "<p style='color:" + MUTED + ";font-size:12.5px;margin:6px 2px 0 2px;'>The 30 most recent. <strong>TAKEN</strong> "
