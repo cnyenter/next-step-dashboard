@@ -95,12 +95,21 @@
   }
  ],
  "day": {
-  "date": "2026-12-03",
+  "date": "2026-12-04",
   "watch": {
    "TSLA": {
-    "ma21": 391.38,
-    "wk": 10.4,
+    "ma21": 394.42,
+    "wk": 11.7,
     "label": "Extended",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "GE": {
+    "ma21": 325.61,
+    "wk": 7.1,
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
@@ -130,22 +139,5 @@
   "MA": "2026-11-30 15:30:00-05:00",
   "V": "2026-11-30 15:30:00-05:00"
  },
- "pending": [
-  {
-   "t": "TTEK",
-   "day": "2026-12-03",
-   "px": 37.77000045776367,
-   "stop": 36.09734728053179,
-   "tg": [
-    41.69,
-    44.33,
-    47.7
-   ],
-   "lo": 36.89849938017821,
-   "hi": 37.96156485368786,
-   "sec": "Industrials",
-   "atr": 1.0682027995285526,
-   "spx": "strong"
-  }
- ]
+ "pending": []
 }
