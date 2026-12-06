@@ -314,6 +314,8 @@ class Run:
             where = "" if p_ is None else "now %s (%+.1f%% vs 21MA) · " % (px(p_), (p_ / w["ma21"] - 1.0) * 100.0)
             # the label comes from the last close; if price has since moved under the 21MA, say so
             lab = "Under the 21MA now" if (p_ is not None and p_ < w["ma21"]) else w["label"]
+            if lab == "At the 21MA now":        # the screener's wording means "within reach of it, and it dipped to it lately"
+                lab = "Near the 21MA, dipped to it in the last few days"
             return "`%-5s` %s21MA %s · %s, %+.1f%% %s%s" % (t, where, px(w["ma21"]), lab, w["wk"],
                                                        "over 5 days",
                                                                  "  · already in a trade" if t in held else "")
