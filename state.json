@@ -95,21 +95,12 @@
   }
  ],
  "day": {
-  "date": "2026-12-04",
+  "date": "2026-12-07",
   "watch": {
-   "TSLA": {
-    "ma21": 394.42,
-    "wk": 11.7,
-    "label": "Extended",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
    "GE": {
-    "ma21": 325.61,
-    "wk": 7.1,
-    "label": "At the 21MA now",
+    "ma21": 326.63,
+    "wk": 4.0,
+    "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
