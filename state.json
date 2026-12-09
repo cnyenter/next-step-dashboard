@@ -92,23 +92,42 @@
    "how": "Stopped out",
    "r": -1.0,
    "pct": -3.943640996632125
+  },
+  {
+   "t": "ACHC",
+   "entry": 35.70000076293945,
+   "entry_ts": "2026-12-09 09:29:00-05:00",
+   "entry_day": "2026-12-09",
+   "stop": 34.058849544525145,
+   "stop_now": 34.058849544525145,
+   "targets": [
+    39.7,
+    43.23,
+    47.72
+   ],
+   "hits": 0,
+   "sold": 0.0,
+   "legs": [],
+   "status": "open",
+   "source": "screener",
+   "spx": "dip"
   }
  ],
  "day": {
-  "date": "2026-12-08",
+  "date": "2026-12-09",
   "watch": {
-   "DIS": {
-    "ma21": 124.05,
+   "LLY": {
+    "ma21": 1390.9,
     "wk": 3.4,
-    "label": "Extended",
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "LLY": {
-    "ma21": 1387.58,
-    "wk": 2.5,
+   "KO": {
+    "ma21": 95.66,
+    "wk": 3.3,
     "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
@@ -116,8 +135,26 @@
     "fail_note": null
    },
    "PG": {
-    "ma21": 170.8,
-    "wk": 2.2,
+    "ma21": 171.37,
+    "wk": 2.9,
+    "label": "Above the 21MA",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "V": {
+    "ma21": 423.27,
+    "wk": 2.9,
+    "label": "Above the 21MA",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "MA": {
+    "ma21": 656.36,
+    "wk": 2.4,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
@@ -149,22 +186,5 @@
   "V": "2026-11-30 15:30:00-05:00",
   "GE": "2026-12-07 15:30:00-05:00"
  },
- "pending": [
-  {
-   "t": "ACHC",
-   "day": "2026-12-08",
-   "px": 35.72999954223633,
-   "stop": 34.058849544525145,
-   "tg": [
-    39.7,
-    43.23,
-    47.72
-   ],
-   "lo": 35.21411753245762,
-   "hi": 35.93923302968343,
-   "sec": "Healthcare Services",
-   "atr": 1.5403573172433036,
-   "spx": "dip"
-  }
- ]
+ "pending": []
 }
