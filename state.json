@@ -123,11 +123,11 @@
   }
  ],
  "day": {
-  "date": "2026-12-09",
+  "date": "2026-12-10",
   "watch": {
-   "LLY": {
-    "ma21": 1390.9,
-    "wk": 3.4,
+   "GE": {
+    "ma21": 329.52,
+    "wk": 2.4,
     "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
@@ -135,35 +135,35 @@
     "fail_note": null
    },
    "KO": {
-    "ma21": 95.66,
-    "wk": 3.3,
+    "ma21": 95.7,
+    "wk": 1.6,
     "label": "At the 21MA now",
-    "armed": true,
-    "zone_sent": true,
-    "entered": false,
-    "fail_note": "Reward to risk below the minimum"
-   },
-   "PG": {
-    "ma21": 171.37,
-    "wk": 2.9,
-    "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
    "V": {
-    "ma21": 423.27,
-    "wk": 2.9,
+    "ma21": 424.76,
+    "wk": 1.5,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "MA": {
-    "ma21": 656.36,
-    "wk": 2.4,
+   "DIS": {
+    "ma21": 125.63,
+    "wk": 1.4,
+    "label": "Extended",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "PG": {
+    "ma21": 171.84,
+    "wk": 1.3,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
