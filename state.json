@@ -120,50 +120,51 @@
    "how": "Stopped out",
    "r": -1.0,
    "pct": -4.5970621382115056
+  },
+  {
+   "t": "EXEL",
+   "entry": 68.52999877929688,
+   "entry_ts": "2026-12-11 09:29:00-05:00",
+   "entry_day": "2026-12-11",
+   "stop": 66.14760334014892,
+   "stop_now": 66.14760334014892,
+   "targets": [
+    73.69,
+    78.43,
+    84.46
+   ],
+   "hits": 0,
+   "sold": 0.0,
+   "legs": [],
+   "status": "open",
+   "source": "screener",
+   "spx": "dip"
   }
  ],
  "day": {
-  "date": "2026-12-10",
+  "date": "2026-12-11",
   "watch": {
-   "GE": {
-    "ma21": 329.52,
-    "wk": 2.4,
-    "label": "At the 21MA now",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
-   "KO": {
-    "ma21": 95.7,
-    "wk": 1.6,
-    "label": "At the 21MA now",
-    "armed": true,
-    "zone_sent": true,
-    "entered": false,
-    "fail_note": null
-   },
-   "V": {
-    "ma21": 424.76,
-    "wk": 1.5,
+   "DIS": {
+    "ma21": 126.24,
+    "wk": 1.9,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "DIS": {
-    "ma21": 125.63,
-    "wk": 1.4,
-    "label": "Extended",
+   "KO": {
+    "ma21": 95.65,
+    "wk": 0.3,
+    "label": "Under the 21MA",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "PG": {
-    "ma21": 171.84,
-    "wk": 1.3,
+   "V": {
+    "ma21": 425.28,
+    "wk": 0.0,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
@@ -196,22 +197,5 @@
   "GE": "2026-12-10 15:30:00-05:00",
   "ACHC": "2026-12-09 11:30:00-05:00"
  },
- "pending": [
-  {
-   "t": "EXEL",
-   "day": "2026-12-10",
-   "px": 68.48999786376953,
-   "stop": 66.14760334014892,
-   "tg": [
-    73.69,
-    78.43,
-    84.46
-   ],
-   "lo": 67.45481616973876,
-   "hi": 68.66173556009927,
-   "sec": "Biotech",
-   "atr": 1.742950439453125,
-   "spx": "dip"
-  }
- ]
+ "pending": []
 }
