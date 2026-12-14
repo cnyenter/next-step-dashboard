@@ -37,63 +37,6 @@
    "source": "screener"
   },
   {
-   "t": "WMT",
-   "entry": 125.13999938964844,
-   "entry_ts": "2026-11-19 10:30:00-05:00",
-   "entry_day": "2026-11-19",
-   "stop": 122.4148487854004,
-   "stop_now": 125.13999938964844,
-   "targets": [
-    131.82,
-    139.86,
-    150.08
-   ],
-   "hits": 1,
-   "sold": 1.0,
-   "legs": [
-    [
-     0.5,
-     131.82
-    ],
-    [
-     0.5,
-     125.13999938964844
-    ]
-   ],
-   "status": "closed",
-   "ma21": 123.96,
-   "exit_ts": "2026-12-03 09:30:00-05:00",
-   "how": "Breakeven stop after T1",
-   "r": 1.2256204482678092,
-   "pct": 2.6690109648922267
-  },
-  {
-   "t": "ZTS",
-   "entry": 81.625,
-   "entry_ts": "2026-11-25 09:29:00-05:00",
-   "entry_day": "2026-11-25",
-   "stop": 78.40600303649903,
-   "stop_now": 78.40600303649903,
-   "targets": [
-    88.9,
-    121.64
-   ],
-   "hits": 0,
-   "sold": 1.0,
-   "legs": [
-    [
-     1.0,
-     78.40600303649903
-    ]
-   ],
-   "status": "closed",
-   "source": "screener",
-   "exit_ts": "2026-12-01 12:30:00-05:00",
-   "how": "Stopped out",
-   "r": -1.0,
-   "pct": -3.943640996632125
-  },
-  {
    "t": "ACHC",
    "entry": 35.70000076293945,
    "entry_ts": "2026-12-09 09:29:00-05:00",
@@ -142,29 +85,20 @@
   }
  ],
  "day": {
-  "date": "2026-12-11",
+  "date": "2026-12-14",
   "watch": {
-   "DIS": {
-    "ma21": 126.24,
-    "wk": 1.9,
-    "label": "Above the 21MA",
+   "GE": {
+    "ma21": 331.48,
+    "wk": 2.8,
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "KO": {
-    "ma21": 95.65,
-    "wk": 0.3,
-    "label": "Under the 21MA",
-    "armed": true,
-    "zone_sent": true,
-    "entered": false,
-    "fail_note": null
-   },
-   "V": {
-    "ma21": 425.28,
-    "wk": 0.0,
+   "DIS": {
+    "ma21": 126.74,
+    "wk": 1.3,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
