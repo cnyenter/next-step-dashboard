@@ -94,18 +94,8 @@
   }
  ],
  "day": {
-  "date": "2026-12-15",
-  "watch": {
-   "GE": {
-    "ma21": 332.11,
-    "wk": 1.7,
-    "label": "At the 21MA now",
-    "armed": true,
-    "zone_sent": true,
-    "entered": false,
-    "fail_note": "Reward to risk below the minimum"
-   }
-  }
+  "date": "2026-12-16",
+  "watch": {}
  },
  "eod_done": "2026-12-15",
  "processed": {
