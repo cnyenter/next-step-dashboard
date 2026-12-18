@@ -94,8 +94,27 @@
   }
  ],
  "day": {
-  "date": "2026-12-17",
-  "watch": {}
+  "date": "2026-12-18",
+  "watch": {
+   "AVGO": {
+    "ma21": 338.68,
+    "wk": 20.6,
+    "label": "Extended",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "META": {
+    "ma21": 651.04,
+    "wk": 8.5,
+    "label": "Extended",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   }
+  }
  },
  "eod_done": "2026-12-17",
  "processed": {
