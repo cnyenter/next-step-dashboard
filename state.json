@@ -85,30 +85,39 @@
   }
  ],
  "day": {
-  "date": "2026-12-23",
+  "date": "2026-12-24",
   "watch": {
    "PLTR": {
-    "ma21": 183.05,
-    "wk": 17.7,
+    "ma21": 187.18,
+    "wk": 13.6,
     "label": "Extended",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "GE": {
+    "ma21": 336.54,
+    "wk": 11.2,
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
    "AVGO": {
-    "ma21": 347.99,
-    "wk": 15.1,
+    "ma21": 356.07,
+    "wk": 11.0,
     "label": "Extended",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "META": {
-    "ma21": 662.61,
-    "wk": 9.6,
-    "label": "Extended",
+   "AMZN": {
+    "ma21": 260.18,
+    "wk": 9.2,
+    "label": "At the 21MA now",
     "armed": false,
     "zone_sent": false,
     "entered": false,
