@@ -37,34 +37,6 @@
    "source": "screener"
   },
   {
-   "t": "EXEL",
-   "entry": 68.52999877929688,
-   "entry_ts": "2026-12-11 09:29:00-05:00",
-   "entry_day": "2026-12-11",
-   "stop": 66.14760334014892,
-   "stop_now": 66.14760334014892,
-   "targets": [
-    73.69,
-    78.43,
-    84.46
-   ],
-   "hits": 0,
-   "sold": 1.0,
-   "legs": [
-    [
-     1.0,
-     66.14760334014892
-    ]
-   ],
-   "status": "closed",
-   "source": "screener",
-   "spx": "dip",
-   "exit_ts": "2026-12-15 09:30:00-05:00",
-   "how": "Stopped out",
-   "r": -1.0,
-   "pct": -3.4764270853419044
-  },
-  {
    "t": "BOX",
    "entry": 46.029998779296875,
    "entry_ts": "2026-12-23 09:29:00-05:00",
@@ -85,39 +57,30 @@
   }
  ],
  "day": {
-  "date": "2026-12-24",
+  "date": "2026-12-28",
   "watch": {
-   "PLTR": {
-    "ma21": 187.18,
-    "wk": 13.6,
-    "label": "Extended",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
    "GE": {
-    "ma21": 336.54,
-    "wk": 11.2,
-    "label": "At the 21MA now",
-    "armed": false,
-    "zone_sent": false,
-    "entered": false,
-    "fail_note": null
-   },
-   "AVGO": {
-    "ma21": 356.07,
-    "wk": 11.0,
+    "ma21": 338.68,
+    "wk": 8.5,
     "label": "Extended",
     "armed": false,
     "zone_sent": false,
     "entered": false,
     "fail_note": null
    },
-   "AMZN": {
-    "ma21": 260.18,
-    "wk": 9.2,
+   "DIS": {
+    "ma21": 128.93,
+    "wk": 7.8,
     "label": "At the 21MA now",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "PLTR": {
+    "ma21": 189.09,
+    "wk": 6.9,
+    "label": "Extended",
     "armed": false,
     "zone_sent": false,
     "entered": false,
