@@ -57,11 +57,11 @@
   }
  ],
  "day": {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "watch": {
-   "GE": {
-    "ma21": 340.15,
-    "wk": 6.0,
+   "MA": {
+    "ma21": 664.37,
+    "wk": 3.7,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
@@ -69,8 +69,17 @@
     "fail_note": null
    },
    "DIS": {
-    "ma21": 129.51,
-    "wk": 4.8,
+    "ma21": 130.05,
+    "wk": 3.6,
+    "label": "Above the 21MA",
+    "armed": false,
+    "zone_sent": false,
+    "entered": false,
+    "fail_note": null
+   },
+   "V": {
+    "ma21": 432.76,
+    "wk": 3.3,
     "label": "Above the 21MA",
     "armed": false,
     "zone_sent": false,
